@@ -345,6 +345,8 @@ pub enum Command {
     SpaceFormation { battle: u8, pick: i32 },
     /// Ours (ADR 0023): the issuer pressed start in the MP formation phase of battle slot `battle`.
     SpaceReady { battle: u8 },
+    /// Ours (ADR 0093): the auto-build mode the issuer's new colonies start with (`Game::new_colony_autobuild`).
+    NewColonyAutobuild { choice: u8 },
 }
 
 impl From<MessageOrder> for Command {
@@ -464,6 +466,7 @@ impl Command {
                 }
             }
             Command::TransferPanel { fleets } => game.transfer_panel(issuer, *fleets),
+            Command::NewColonyAutobuild { choice } => game.set_new_colony_autobuild(issuer, *choice),
         }
     }
 }

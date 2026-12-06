@@ -95,3 +95,4 @@ code. Status is shown where the file states one.
 - [0090](0090-standard-model-and-texture-formats.md): standard model and texture formats for mods: a glTF binary (`.glb`) model wherever an `.xv` goes, KTX2/DDS textures, a convert tool (accepted; glTF models part 1 built)
 - [0091](0091-standard-sound-music-and-font-formats.md): standard sound, music and font formats for mods; new entries' own sounds and pictures (accepted)
 - [0092](0092-modder-tools.md): modder tools: `openIG2-check --new-mod` and the Mods page's New mod make a valid mod skeleton; `--mod-dev` reloads a folder mod's textures, sounds, texts and look files while the game runs; a story console is planned (accepted)
+- [0093](0093-new-colony-autobuild.md): the auto-build mode a player's new and conquered colonies start with, a Game tab row sent to the game as an order (accepted)

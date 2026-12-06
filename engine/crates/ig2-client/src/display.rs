@@ -79,6 +79,11 @@ pub const ENHANCED_AI: &str = "EnhancedAi";
 /// ADR 0052: the campaign story of the next new game plays the enhanced ruleset's fixes (0 classic, the default;
 /// 1 enhanced). The game keeps its own choice (`Game::story_fixes`, saved with it).
 pub const STORY_FIXES: &str = "StoryFixes";
+/// ADR 0093: the auto-build mode the player's new colonies start with (0 classic, the original's Civilian, the default;
+/// `m + 1` = the colony menu's mode `m`, 1 = none). Sent to the game as it starts and when set (`Game::new_colony_autobuild`).
+pub const NEW_COLONY_AUTOBUILD: &str = "NewColonyAutoBuild";
+/// [`NEW_COLONY_AUTOBUILD`]'s values: Classic, then the colony menu's modes 0..=8 (`txt17` 5/30..=38).
+pub const NEW_COLONY_AUTOBUILD_LABELS: [&str; 10] = ["Classic", "None", "Civilian", "Production", "Technological", "Military", "Ship production", "Tank production", "Spy centres", "Trade"];
 /// ADR 0051: the title video's music starts with the intro, not under the logos (on by default).
 pub const TITLE_MUSIC: &str = "TitleMusicWithIntro";
 /// ADR 0054: the textures upscaled 2× or 4× at load (0 = off, the default; 1 = 2×, 2 = 4×).
@@ -350,6 +355,7 @@ pub fn rows(f: &File, sizes: &[(u32, u32)], current: (u32, u32)) -> Vec<Row> {
         row(54, Group::Multiplayer, "Discord status", crate::discord::KEY, f.int(crate::discord::KEY).unwrap_or(2).clamp(0, 2), ["Off", "Status", "With join"].map(|s| s.as_bytes().to_vec()).to_vec(), 2),
         // ADR 0087: the ask for a newer release at the start.
         row(55, Group::Game, "Check for updates", crate::update::KEY, (f.int(crate::update::KEY) != Some(0)) as i32, Vec::new(), 1),
+        row(56, Group::Game, "New colonies' auto-build", NEW_COLONY_AUTOBUILD, f.int(NEW_COLONY_AUTOBUILD).unwrap_or(0).clamp(0, 9), NEW_COLONY_AUTOBUILD_LABELS.map(|s| s.as_bytes().to_vec()).to_vec(), 9),
     ]
 }
 
@@ -428,7 +434,7 @@ mod tests {
         f.set("UiTheme", "Classic");
         let sizes = [(1920, 1080), (1600, 900), (1280, 720)];
         let r = rows(&f, &sizes, (1600, 900));
-        assert_eq!(r.iter().map(|r| r.value).collect::<Vec<_>>(), [0, 2, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 2, 1]);
+        assert_eq!(r.iter().map(|r| r.value).collect::<Vec<_>>(), [0, 2, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 2, 1, 0]);
         assert_eq!((r[1].states, r[1].labels[2].as_slice()), (2, &b"1280x720"[..]));
         // Without a size in the file: the window's; a size not offered: the next smaller one.
         assert_eq!(rows(&File::default(), &sizes, (1600, 900))[1].value, 1);

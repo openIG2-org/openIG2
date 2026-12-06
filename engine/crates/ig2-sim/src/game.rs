@@ -388,6 +388,9 @@ pub struct Game<'r> {
     pub auto_research: [u8; EMPIRES],
     /// Ours (ADR 0045): the computer empires play the enhanced ruleset (`ai::enhanced`); false = the original. Synced.
     pub enhanced_ai: bool,
+    /// Ours (ADR 0093): the auto-build mode each human empire's new colonies start with: 0 = the original's mode 1,
+    /// `m + 1` = mode `m` (0 = none). Synced.
+    pub new_colony_autobuild: [u8; EMPIRES],
     /// Ours (ADR 0052): the campaign's story runs with the enhanced ruleset's fixes (story 834's siege fleets start at
     /// planet 8340); false = the original, bit for bit. Chosen at a new campaign's start, saved with it. Synced.
     pub story_fixes: bool,
@@ -526,6 +529,7 @@ impl<'r> Game<'r> {
             spectators: false,
             auto_research: [0; EMPIRES],
             enhanced_ai: false,
+            new_colony_autobuild: [0; EMPIRES],
             story_fixes: false,
             stats: Default::default(),
             sp_battles: SpBattles::default(),
@@ -560,6 +564,7 @@ impl<'r> Game<'r> {
             spectators: self.spectators,
             auto_research: self.auto_research,
             enhanced_ai: self.enhanced_ai,
+            new_colony_autobuild: self.new_colony_autobuild,
             story_fixes: self.story_fixes,
             stats: self.stats.clone(),
             sp_battles: self.sp_battles,
@@ -1213,6 +1218,15 @@ impl<'r> Game<'r> {
                 let ai: [bool; EMPIRES] = self.state.mem.flags(va::AI_EMPIRE);
                 std::array::from_fn(|e| self.enhanced_ai && ai[e] && !g.human[e])
             },
+            new_colony_autobuild: std::array::from_fn(|e| if g.human[e] || e == g.en { self.new_colony_autobuild[e] } else { 0 }),
+        }
+    }
+
+    /// Ours (ADR 0093, no message in the original): the auto-build mode the issuer's new colonies start with
+    /// (`Game::new_colony_autobuild`; past the menu's modes = the original's).
+    pub fn set_new_colony_autobuild(&mut self, issuer: u8, choice: u8) {
+        if let Some(v) = self.new_colony_autobuild.get_mut(issuer as usize) {
+            *v = if choice <= 9 { choice } else { 0 };
         }
     }
 

@@ -341,6 +341,9 @@ pub struct EconomyContext {
     /// Ours (ADR 0045): the computer empires that play the enhanced ruleset (`Game::enhanced_ai`): their autobuild
     /// buys every planet's pick it can pay for (`colony-side.md` §6.2). All false = the original.
     pub enhanced_ai: [bool; 19],
+    /// Ours (ADR 0093): each human empire's new colonies' auto-build (`Game::new_colony_autobuild`; computer empires
+    /// 0). All 0 = the original's mode 1.
+    pub new_colony_autobuild: [u8; 19],
 }
 
 impl EconomyContext {

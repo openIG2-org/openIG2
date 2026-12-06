@@ -1,6 +1,6 @@
 # Colony side systems (rebellion, conquest, autobuild, money, per-empire totals)
 
-Port status: ported in `engine/crates/ig2-sim` (`colony_side.rs`, test `tests/colony_side_trace.rs`), bit-exact (§12). Companion to `colony-economy.md`,
+Port status: ported in `engine/crates/ig2-sim` (`colony_side.rs`, test `tests/colony_side_trace.rs`), bit-exact (§12); the optional new-colony auto-build mode (ADR 0093) is an enhancement, off = exact. Companion to `colony-economy.md`,
 which covers the planet economy itself. Everything here runs inside or next to the exe's
 `FRISSIT_Planet` (**0x474930**) or is called from it. ELF names are the symbol oracle; the exe is normative.
 No rule values are given; tables are read from the user's exe (ADR 0004) or install text.
@@ -104,6 +104,9 @@ For `p > 0`, in this order (UI-only effects omitted):
    `new` is used as an index even when 0 or ≥ 9 (the table has room for 19 empires).
 7. `BolygoUtolsoKozeliFlotta[p] = 0`, unrest `= 0`, owner `= new`, `+0x6c = 1`, `+0x6d = 2`, tax `= 3`,
    `+0x68 = 0`, morale `= 500`, `+0x114 = 0`.
+   Ours (ADR 0093): for a human empire with the `NewColonyAutoBuild` option set, `+0x6c` takes the chosen mode
+   (`colony_side.rs` `new_colony_mode`, from the per-empire value `Game::new_colony_autobuild`; a mode not on
+   the race's menu gives 1); `+0x6d` stays 2; classic = 1.
 8. For `new` in 1..=8: every living empire `e ≠ new` with `vis[e] > 0` on `p` that doesn't know `new`
    now does (`BirodalomIsmeri[e][new] = 1`; for `e == EN` story special 0xb and `FelfedezBirodalom`).
    Port: `colony_side.rs` sets the flag and raises `SideEvent::Met`; `Game::side_met` (`game.rs`) runs the
@@ -133,6 +136,7 @@ A colonising fleet (bit3) arriving with `order 1, kind 1` at an unowned planet `
 `2000 + rndlog(1, 8900, 9100)`); `+0x2c = 0`, morale 500, tax 3, `+0x38/+0x3c/+0x40/+0x44 = 0`,
 `+0x58/+0x5c = 0`, `+0x54 = 0`, `+0x68 = 0`, mode/aggressiveness `1/2`, production queue reset,
 `+0x70/+0x74 = 0`, `vis[owner] = 1000`.
+Ours (ADR 0093): the mode `1` here is `new_colony_mode` as in §4 step 7 (`colonise` and `transfer` share it).
 
 ### 5.1 Terraforming arrival (`fleet-movement.md` §4.3, case 2)
 Surface `s` = first argmax over 1..=8 of `FajBolygoViszony[owner][s]` (the owner's *empire number* as

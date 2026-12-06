@@ -255,6 +255,7 @@ impl App {
             self.world.game.empire_names = h.empire_names.clone();
         }
         self.front = None;
+        self.apply_new_colony_autobuild();
         // A campaign's intro comes first; the music follows it (`AfterVideo::StarmapEntry`).
         if self.world.videos.is_empty() {
             self.audio.play_music(crate::audio::Music::Main, false, human_race(&self.world.game));
@@ -262,6 +263,16 @@ impl App {
         self.clock = TickClock::new(SIM_TICK_MS, self.now_ms());
         if self.world.viewer.is_none() {
             self.start_replay();
+        }
+    }
+
+    /// Ours (ADR 0093): the New colonies' auto-build row into the running game, as the player's own order (a replay or a
+    /// spectator sends nothing).
+    pub(super) fn apply_new_colony_autobuild(&mut self) {
+        let choice = self.settings.int(crate::display::NEW_COLONY_AUTOBUILD).unwrap_or(0).clamp(0, 9) as u8;
+        let en = crate::research::en(&self.world.game.state);
+        if self.world.viewer.is_none() && !self.world.game.local.spectating && self.world.game.new_colony_autobuild[en] != choice {
+            self.world.send(ig2_net::Command::NewColonyAutobuild { choice });
         }
     }
 

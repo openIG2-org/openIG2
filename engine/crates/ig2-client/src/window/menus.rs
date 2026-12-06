@@ -477,6 +477,9 @@ impl App {
         }
         self.apply_battle_rows();
         self.apply_display();
+        if self.front.is_none() {
+            self.apply_new_colony_autobuild();
+        }
     }
 
     /// `SaveOptions` (exe 0x51b640): the battle rows into the battle flags the sim reads (exe 0xB77230..0xB7723C), as

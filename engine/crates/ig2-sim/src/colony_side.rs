@@ -629,7 +629,7 @@ impl ColonyWorld {
         let planet = &mut self.planets[p];
         planet.unrest = 0;
         planet.owner = new;
-        planet.autobuild_mode = 1;
+        planet.autobuild_mode = new_colony_mode(ctx, n);
         planet.autobuild_aggr = 2;
         planet.tax_level = 3;
         planet.autobuild_counter = 0;
@@ -729,12 +729,23 @@ impl ColonyWorld {
         pl.tax_level = 3;
         (pl.gdp_acc, pl.gdp_last, pl.tax_acc, pl.tax_last) = (0, 0, 0, 0);
         (pl.field_58, pl.field_5c, pl.field_54) = (0, 0, 0);
-        (pl.autobuild_mode, pl.autobuild_aggr, pl.autobuild_counter) = (1, 2, 0);
+        (pl.autobuild_mode, pl.autobuild_aggr, pl.autobuild_counter) = (new_colony_mode(ctx, owner as usize), 2, 0);
         pl.production = rules.production_default;
         (pl.ship_capacity, pl.vehicle_capacity) = (0, 0);
         pl.visibility[owner as usize] = 1000;
         let damage = rng.range(stream::GENERATION, 0, 0);
         self.place_building(p, kind::COLONY_HUB as u8, false, damage, place, rules, ctx)
+    }
+}
+
+/// Ours (ADR 0093): the auto-build mode a planet `owner` takes over starts with: the original's 1, or the owner's
+/// choice (`EconomyContext::new_colony_autobuild`, `m + 1` = mode `m`, 0 = none) when its race's menu has it (race 5:
+/// modes 0..=6, else 0..=8).
+fn new_colony_mode(ctx: &EconomyContext, owner: usize) -> u8 {
+    let last = if ctx.empire_race.get(owner) == Some(&5) { 6 } else { 8 };
+    match ctx.new_colony_autobuild.get(owner).copied().unwrap_or(0) {
+        v @ 1.. if v - 1 <= last => v - 1,
+        _ => 1,
     }
 }
 
@@ -1233,6 +1244,26 @@ mod tests {
         best[2] = pick(1, 50);
         w.autobuild_buy(&best, &mut place, &rules, &ctx, &mut events);
         assert_eq!((events.len(), w.money[2].reserve[2]), (1, 1_100.0), "the classic purchase skips an enhanced empire");
+    }
+
+    /// ADR 0093: a human's chosen auto-build reaches the planets it takes; the default, a computer empire (0 in the
+    /// context) and a mode past the race's menu keep the original's 1.
+    #[test]
+    fn new_colonies_take_the_chosen_autobuild() {
+        let mut w = ColonyWorld { planets: vec![Planet::default(); 6], last_near_fleet: vec![0; 6], ..Default::default() };
+        let mut ctx = EconomyContext::default();
+        ctx.new_colony_autobuild[1] = 1; // none
+        ctx.new_colony_autobuild[2] = 6; // ship production
+        ctx.new_colony_autobuild[4] = 9; // trade: not on race 5's menu
+        ctx.empire_race[4] = 5;
+        let mut events = Vec::new();
+        for (p, owner) in [(1, 1), (2, 2), (3, 3), (4, 4)] {
+            w.transfer(p, owner, &SideRules::default(), &ctx, &mut events);
+        }
+        assert_eq!([1, 2, 3, 4].map(|p| (w.planets[p].autobuild_mode, w.planets[p].autobuild_aggr)), [(0, 2), (5, 2), (1, 2), (1, 2)]);
+        ctx.empire_race[4] = 1;
+        assert_eq!(new_colony_mode(&ctx, 4), 8, "trade on another race's menu");
+        assert_eq!(new_colony_mode(&EconomyContext::default(), 1), 1, "the original");
     }
 
     #[test]

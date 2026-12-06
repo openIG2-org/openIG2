@@ -601,3 +601,31 @@ fn a_room_custom_game_reaches_every_seat_and_the_start() {
         assert!(hs.host.desyncs.is_empty(), "{:?}", hs.host.desyncs);
     });
 }
+
+/// ADR 0093: the new colonies' auto-build is a command, kept in the save and the hash; unset, the state encodes as
+/// before (a version 16 one).
+#[test]
+fn new_colony_autobuild_in_the_command_and_the_save() {
+    use ig2_net::snapshot::Snapshot;
+    use ig2_net::Command;
+    let Some(inst) = Install::from_env(Lang::En).map(|i| i.expect("valid install")) else {
+        eprintln!("IG2_INSTALL_DIR not set; skipping");
+        return;
+    };
+    let rules = common::game_rules(&inst);
+    common::with_start_data(&inst, |data| {
+        let start = GalaxyStart::new(4242, GalaxyOptions::default(), [1, 2, 3, 4, 5, 6, 7, 8], vec![4]);
+        let mut g = start.build(data, &rules, 1, &[1, 2], 99);
+        let classic = Snapshot::capture(&g, &[], 0, 0);
+        Command::NewColonyAutobuild { choice: 6 }.apply(&mut g, 2);
+        Command::NewColonyAutobuild { choice: 200 }.apply(&mut g, 3);
+        assert_eq!(g.new_colony_autobuild[1..4], [0, 6, 0], "past the menu = the original");
+        let snap = Snapshot::capture(&g, &[], 0, 0);
+        assert_eq!(snap.state.len(), classic.state.len() + 19, "only a set choice is written");
+        let back = snap.restore(&rules).unwrap().0;
+        assert_eq!(back.new_colony_autobuild, g.new_colony_autobuild, "the save keeps it");
+        let old = classic.restore(&rules).unwrap().0;
+        assert_eq!(old.new_colony_autobuild, [0; 19]);
+        assert_ne!(ig2_net::state_hash(&back, &[]), ig2_net::state_hash(&old, &[]), "it is in the hash");
+    });
+}

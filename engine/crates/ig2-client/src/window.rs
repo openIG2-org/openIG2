@@ -657,6 +657,10 @@ fn build(o: &crate::Options, swap: bool) -> Result<App, String> {
     (app.opt_rows, app.tech_defaults, app.volatile) = (opt_rows, l.tech_defaults, l.volatile);
     app.apply_battle_rows();
     app.front = o.main_menu.then(|| Front::new(None, 0, &app.settings));
+    // A game started from the command line (a scripted one stays the recorded game).
+    if app.front.is_none() && o.script.is_none() {
+        app.apply_new_colony_autobuild();
+    }
     // Ours (ADR 0087): a played start asks for a newer release; a scripted one stays the same picture.
     app.update = crate::update::Updater::start(!swap && o.main_menu && o.script.is_none() && app.settings.int(crate::update::KEY) != Some(0));
     app.stage_win = o.stage_win;

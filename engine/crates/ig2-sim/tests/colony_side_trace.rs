@@ -239,6 +239,7 @@ fn context(s: &Value) -> EconomyContext {
         },
         story_values: Vec::new(),
         enhanced_ai: [false; 19],
+        new_colony_autobuild: [0; 19],
     }
 }
 
