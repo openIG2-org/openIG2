@@ -142,7 +142,8 @@ impl App {
     /// bar's spots, the main menu's rings and boxes, research's rows and models and design's pods and models, the
     /// starmap view's types 2/5/6/7, else the arrow (0).
     pub(super) fn frame_overlay(&mut self) -> Overlay {
-        // The game draws its own pointer on every screen: the window's is hidden.
+        // The game draws its own pointer on every screen: the window's is hidden (a blank one outside the web, `Gpu`).
+        #[cfg(target_arch = "wasm32")]
         if !self.cursor_hidden
             && let Some(g) = &self.gpu
         {

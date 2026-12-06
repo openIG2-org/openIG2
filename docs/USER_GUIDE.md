@@ -390,7 +390,7 @@ cruiser hull, a laser and a tank, each researched in a free field:
 ```toml
 [[techs.new]]
 key = "star_galleon"
-category = 5                  # any category with a free field (ships and tanks have none)
+category = 5                  # any category with a free field (a full ship category passes to the next one)
 name = "Star galleon"
 prerequisites = [9]           # the Cruiser
 price = 150000                # the hull's price, time, hit points and firepower

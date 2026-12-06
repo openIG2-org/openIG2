@@ -221,3 +221,17 @@ fn new_entries_bring_their_own_icon_and_sounds() {
         assert!(e.starts_with("buildings.new \"fusion_reactor\".sound: expected a .ogg, .flac or .wav file"), "{bad}: {e}");
     }
 }
+
+#[test]
+fn ship_items_overflow_a_full_category_into_the_next_ship_category() {
+    let Some(mut r) = rules() else { return };
+    // Two mods with ten torpedoes in category 5 (6 free fields): the last four take free fields of categories 1..=4.
+    let torpedoes = |m: usize, n: usize| (0..n).map(|i| format!("[[techs.new]]\nkey = \"m{m}t{i}\"\ncategory = 5\nlike = 69\n")).collect::<String>();
+    r.apply_patch(&torpedoes(0, 6)).unwrap();
+    r.apply_patch(&torpedoes(1, 4)).unwrap();
+    let cats: Vec<usize> = r.added_techs.iter().map(|a| (a.index - 1) / 16 + 1).collect();
+    assert_eq!(cats.iter().filter(|&&c| c == 5).count(), 6);
+    assert!(cats.iter().all(|&c| (1..=5).contains(&c)), "{cats:?}");
+    // Without `like` a full category stays an error.
+    assert_eq!(r.clone().apply_patch("[[techs.new]]\nkey = \"x\"\ncategory = 5\n").unwrap_err(), "techs.new \"x\": category 5 has no free field");
+}

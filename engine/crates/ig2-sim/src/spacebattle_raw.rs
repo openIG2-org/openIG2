@@ -84,6 +84,7 @@ pub fn weapons(st: &Statics) -> (Vec<WeaponRules>, Vec<Vec<i32>>) {
             form: i32_at(r, 0x54),
             aimed: r[0x58] != 0,
             beam: r[0x5a] != 0,
+            like: None,
         });
         // The words after a record are the next record's (an out-of-table damage read).
         words.push((0..46).map(|k| {
@@ -169,6 +170,7 @@ pub fn decode(mem: &Mem, st: &Statics) -> Battle {
                     reload: i32_at(m, 0x14),
                     damage4: i32_at(m, 0x28),
                     range: i32_at(m, 0x60),
+                    like: None,
                 })
                 .collect()
         });

@@ -43,6 +43,8 @@ techs no category, field or name; filling the empty records keeps all of it.
    `Research_TalalmanyUjraSzamol` shows it once its prerequisites are owned, and the AI priority for races 1..=8. Its
    skirmish start level (`ScirmishTalalmanyFejlesztes`, 0 for a free field) becomes "never", so a generated galaxy
    doesn't hand it out at start.
+   A ship tech (category 1..=5) `like` an original whose category has no free field takes a free field of the next
+   ship category instead, so several mods can load together; without `like` a full category is still an error.
 2. **A new building kind is appended** after the originals (56, 57, …; at most 255):
    ```toml
    [[buildings.new]]
@@ -136,6 +138,8 @@ research field.
    reload = 30              # optional: any `[space_weapons.<id>]` field
    range = 900
    ```
+   In the space battle an added weapon uses its `like` weapon's id for the weapon-bar group, its on/off, jamming
+   (9..=12), decoy pods (13..=15) and chain lightning (0xc).
    The battle mounts a tech's added weapon first, else the role's (`AddUjUrhajo`); `fegyverszamol` gives the new
    weapon the damage formula of the original's tech with the new tech's firepower. A part `like` a weapon tech
    without a `[[space_weapons.new]]` fires the original weapon with its own firepower.

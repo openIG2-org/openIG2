@@ -478,7 +478,8 @@ struct App {
     /// SDL_MOUSEMOTION, `MainCallBackEventHandler` exe 0x4e34e1; nothing warps the pointer), so the starmap scrolls
     /// up-left until the first move; a headless script run waits for its first move.
     pointer_seen: bool,
-    /// The window's pointer is hidden (the colony screen draws its own).
+    /// The window's pointer is hidden (web only; elsewhere it is a blank one, `Gpu`).
+    #[cfg(target_arch = "wasm32")]
     cursor_hidden: bool,
     /// `Mouse_FelengedesMajdMegvar` (a rename's start on the starmap or the colony screen): the releases wait until
     /// both buttons are up and do nothing.
@@ -1018,6 +1019,7 @@ impl App {
             released_early: 0,
             pointer_in: false,
             pointer_seen: true,
+            #[cfg(target_arch = "wasm32")]
             cursor_hidden: false,
             wait_release: false,
             attack_banner: 0,

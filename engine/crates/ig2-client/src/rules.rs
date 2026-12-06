@@ -212,7 +212,10 @@ pub fn scenario_globals(inst: &Install) -> Result<Vec<(u32, Vec<u8>)>, String> {
 /// The real-time space battle's rules: the exe's weapon, projectile-form and ship-type tables, the buildings' tech
 /// and hit points, and the ten formation files.
 pub fn space_rules(inst: &Install, r: &ig2_rules::Rules) -> Result<SpaceRules, String> {
-    let (weapons, weapon_words) = SpaceRules::weapons_from_table(&r.space_weapon_table());
+    let (mut weapons, weapon_words) = SpaceRules::weapons_from_table(&r.space_weapon_table());
+    for a in &r.added_weapons {
+        weapons[a.index].like = Some(a.like as u8);
+    }
     let formation = |n: usize| -> Result<Vec<FormationSlot>, String> {
         let p = format!("dataraw/spacewar/felallas{n}.bin");
         let b = inst.read(&p).map_err(|e| format!("{p}: {e}"))?;

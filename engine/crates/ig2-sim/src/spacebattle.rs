@@ -182,6 +182,15 @@ pub struct WeaponRules {
     pub aimed: bool,
     /// +0x5a: a beam (sticks to its target).
     pub beam: bool,
+    /// Ours (ADR 0069 §9): a mod's weapon plays the original weapon `like` (its group button, jamming, decoys).
+    pub like: Option<u8>,
+}
+
+impl WeaponRules {
+    /// The id weapon `id`'s group bit and id-keyed rules use: its `like` for a mod's weapon, else `id`.
+    pub fn role(&self, id: i32) -> i32 {
+        self.like.map_or(id, i32::from)
+    }
 }
 
 /// A projectile form (`fegyveralakok`, 0x78 bytes): its pool size and the drawing data the battle reads.
@@ -280,6 +289,7 @@ impl SpaceRules {
                     form: i32_at(o + 0x54),
                     aimed: table[o + 0x58] != 0,
                     beam: table[o + 0x5a] != 0,
+                    like: None,
                 }
             })
             .collect();
@@ -328,6 +338,16 @@ pub struct Mount {
     pub damage4: i32,
     /// +0x60: range.
     pub range: i32,
+    /// Ours: [`WeaponRules::like`] (None for the original's weapons).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub like: Option<u8>,
+}
+
+impl Mount {
+    /// The weapon id of its group button ([`WeaponRules::role`]).
+    pub fn group(&self) -> i32 {
+        self.like.map_or(self.weapon, i32::from)
+    }
 }
 
 /// What a unit was told to do (`+0x15c`).
@@ -1000,7 +1020,8 @@ impl Battle {
         if weapon == -1 {
             return;
         }
-        if 8 < weapon && kind == shot_kind::SHIP && self.units[shooter].jammed && (9..=12).contains(&weapon) {
+        let role = t.rules.weapons.get(weapon as usize).map_or(weapon, |w| w.role(weapon));
+        if 8 < role && kind == shot_kind::SHIP && self.units[shooter].jammed && (9..=12).contains(&role) {
             return;
         }
         let w = &t.rules.weapons[weapon as usize];
@@ -1143,7 +1164,7 @@ impl Battle {
     fn ready(&self, u: usize, m: usize) -> bool {
         let x = &self.units[u];
         let mt = &x.mounts[m];
-        mt.timer < 0 && (x.weapon_mask >> (mt.weapon & 31)) & 1 != 0
+        mt.timer < 0 && (x.weapon_mask >> (mt.group() & 31)) & 1 != 0
     }
 
     fn rearm(&mut self, t: &mut Tick, u: usize, m: usize, line_roll: bool) {
@@ -1531,7 +1552,8 @@ impl Battle {
         let w = t.rules.weapons[self.shot(r).weapon as usize].clone();
         // Missiles (13..=15) at a ship may be lured away by decoys.
         let s = self.shot(r).clone();
-        if 0xc < s.weapon && s.weapon < 0x10 && s.kind == shot_kind::SHIP {
+        let role = w.role(s.weapon);
+        if 0xc < role && role < 0x10 && s.kind == shot_kind::SHIP {
             let tg = &self.units[s.target];
             let sh = &self.units[s.shooter.unwrap()];
             if tg.pods & pod::DECOY != 0 && sh.pods & pod::SCANNER == 0 && roll(t.rng, 0, 100) < 1 {
@@ -1628,7 +1650,7 @@ impl Battle {
             }
         }
         let s = self.shot(r).clone();
-        if s.weapon == 0xc && s.kind == shot_kind::SHIP {
+        if t.rules.weapons[s.weapon as usize].role(s.weapon) == 0xc && s.kind == shot_kind::SHIP {
             // Chain lightning: the target burns every tick.
             let tg = s.target;
             let mut k = 0;
@@ -1649,7 +1671,7 @@ impl Battle {
             self.shot_mut(r).shooter = None;
         }
         let s = self.shot(r).clone();
-        if s.weapon == 0xc && s.kind == shot_kind::SHIP {
+        if t.rules.weapons[s.weapon as usize].role(s.weapon) == 0xc && s.kind == shot_kind::SHIP {
             if let Some(sh) = s.shooter {
                 // The arc jumps to every unit and fighter within a sixteenth of its length (squared).
                 let reach = cvtt_f32(dist2(self.units[sh].pos, self.units[s.target].pos) * 0.0625) as f32;
@@ -4027,6 +4049,7 @@ impl Battle {
             reload: r.reload,
             damage4: r.damage[4],
             range: r.range,
+            like: r.like,
         });
         if r.kind != 2 {
             let range = r.range as f32;
@@ -5124,7 +5147,7 @@ mod tests {
     fn a_mods_hull_weapon_and_shield_play_their_originals() {
         let line = |y| (0..6).map(|k| FormationSlot { cell: [40 + 8 * k, y, 5, 3], waypoint_count: 1, waypoints: [[40 + 8 * k, y, 5, 3]; 4] }).collect::<Vec<_>>();
         let mut weapons = vec![WeaponRules::default(); 41];
-        weapons[40] = WeaponRules { kind: 1, reload: 120, range: 80, ..Default::default() };
+        weapons[40] = WeaponRules { kind: 1, reload: 120, range: 80, like: Some(13), ..Default::default() };
         let mut tech_like = vec![0u8; 193];
         (tech_like[71], tech_like[32], tech_like[64]) = (9, 20, 0x31);
         let rules = SetupRules {
@@ -5173,6 +5196,13 @@ mod tests {
             assert_eq!((u.kind, u.hp, u.shield, u.pods), (2, 900, 135, 1));
             assert_eq!((u.mounts.len(), u.mounts[0].weapon, u.mounts[0].count, u.range_max), (1, 40, 2, 80.0));
         }
+        // Like a torpedo (13), weapon 40 follows the torpedo group's bit 13, not bit 40 & 31 = 8 (the cannons).
+        let b = &mut slots[0];
+        b.units[0].mounts[0].timer = -1;
+        b.units[0].weapon_mask = !0x2000;
+        assert!(!b.ready(0, 0));
+        b.units[0].weapon_mask = !0x100;
+        assert!(b.ready(0, 0));
         let mut words = vec![vec![0; 46]; 41];
         let mut firepower = vec![0; 193];
         firepower[32] = 30;

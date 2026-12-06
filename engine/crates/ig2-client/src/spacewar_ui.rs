@@ -1361,7 +1361,7 @@ impl SpaceWarUi {
                 }
                 for m in u.mounts.iter().filter(|m| m.weapon >= 0) {
                     // The group bits are weapon ids (`fegyvernevek` masks; [obs fx8: weapons 9..12 show groups 2..5]).
-                    let k = (m.weapon & 31) as usize;
+                    let k = (m.group() & 31) as usize;
                     sum[k] += m.count;
                     if (u.weapon_mask >> k) & 1 != 0 {
                         en[k] += m.count;

@@ -292,6 +292,8 @@ every held frame, past the bar's edges too (`Mouse_Megfogva`), with info.md §6.
   not checked against a capture]. During the starmap's entry (`Belep`, ~100 ticks after a load) `UpdateFrame` doesn't
   run and no tooltip shows [obs].
 
+Port note: the window's system pointer is a blank 1x1 custom pointer, not a hidden one (the web build still hides it), so a docking station's display driver draws no stale enlarged pointer in the corner.
+
 ## 9. The MP wait overlay (`GFX_DrawOver`)
 
 An in-game multiplayer modal, not part of the main menu. `MultiSendPackets` (exe 0x5126b0) sets `WaitingForVector`

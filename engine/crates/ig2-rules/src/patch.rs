@@ -291,8 +291,18 @@ fn add_new(r: &mut Rules, doc: &DocumentMut) -> Result<usize, String> {
                 }
                 t
             }
-            None => (first + 1..=first + FIELDS).find(|&t| free_slot(r, t)).ok_or_else(|| format!("{at}: category {c} has no free field"))?,
+            // A full ship category (1..=5) passes a ship item (one with `like`) on to the next ship category with a free
+            // field, so mods that fill the same category still load together (issue #133).
+            None => {
+                let others = if c <= 5 && e.contains_key("like") { 4 } else { 0 };
+                std::iter::once(c - 1)
+                    .chain((1..=others).map(|k| (c - 1 + k) % 5))
+                    .flat_map(|k| k * FIELDS + 1..=k * FIELDS + FIELDS)
+                    .find(|&t| free_slot(r, t))
+                    .ok_or_else(|| format!("{at}: category {c} has no free field"))?
+            }
         };
+        let first = (t - 1) / FIELDS * FIELDS;
         // The category's latest AI priority and its first model size, until the entry says otherwise.
         let peers = first + 1..=first + FIELDS;
         let prio = peers.clone().map(|p| r.tech_defaults[p * stride + TECH_AI_PRIORITY + 1]).max().unwrap_or(0);

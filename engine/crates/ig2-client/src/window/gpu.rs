@@ -19,6 +19,12 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         let attrs = winit::platform::web::WindowAttributesExtWebSys::with_append(Window::default_attributes(), true);
         let window = Arc::new(el.create_window(attrs).map_err(|e| e.to_string())?);
+        // The game draws its own pointer: the window's is a blank 1×1 one rather than a hidden one, which some display
+        // drivers (DisplayLink docks) show as a stale copy in the corner (issue #135).
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Ok(blank) = winit::window::CustomCursor::from_rgba(vec![0; 4], 1, 1, 0, 0) {
+            window.set_cursor(el.create_custom_cursor(blank));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         return self.finish_gpu(pollster::block_on(GpuParts::request(window))?);
         // The page's adapter and device come asynchronously; `about_to_wait` finishes the start (ADR 0047 §4).

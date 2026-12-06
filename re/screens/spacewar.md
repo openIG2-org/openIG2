@@ -1106,6 +1106,7 @@ BalClick (left release; needs `AktIkon == 0x4c`, `+0x24bc == 0` (battle not over
 - kind 1 and the unit not retreating (`+0x1e0`): without Shift `kijelol(idx)` (deselect all, select it: `+0x16f8 = +0x16fc = 1`, `+0x1704 = idx`, `+0x1708 = kind`, `+0x170c += 1` if own) plus speech kind 1 (`idx % 3 + 1`; own unit, `+0x24b8`, `unit +8 < 8`, `beszedlasttick + 0x1e < acttick2`); with Shift: if nothing own is selected clear first, then `kijelolinvert(idx)` (toggle).
 - kind 2: `kijelolagyu(gun)`; with Shift `kijelolinvertagyu(gun)` (same for guns, counters `+0x1700`).
 No message is sent by a selection: selection is local UI state.
+Added weapons (ADR 0069 §9) take their `like` weapon's id for the group masks and the jamming, decoy and chain-lightning roles.
 
 JobbClick (right release; the same three conditions and additionally not in the formation phase: `+0x342d` clear, exe 0x2d85 tested at 0x569190; BalClick does not test it, so selecting works during formation): `PlaySoundGlobal(0)`, then by `MousePointerType`:
 | Pointer | Condition | Message (Order) |

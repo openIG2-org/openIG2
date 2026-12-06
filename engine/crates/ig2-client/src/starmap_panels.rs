@@ -1561,14 +1561,16 @@ impl PanelModels {
                     return None;
                 }
                 let (vdir, tdir) = transfer_dirs(m.dir);
+                // An added hull (ADR 0069) takes its `like` hull's race digit and skin.
+                let role = rules.hull_role(hull);
                 let mut name = m.name.clone().into_bytes();
-                if m.dir == 1 && hull < 12 && name.len() > 4 {
+                if m.dir == 1 && role < 12 && name.len() > 4 {
                     name[4] = (b'0' + digit).min(b'8');
                 }
                 let name = String::from_utf8_lossy(&name).into_owned();
                 let model = Model::load_lod(install, vdir, &name, tdir, s, z, 1600).map_err(|e| eprintln!("ig2-client: {e}")).ok()?;
-                let skin = (hull > 0x12)
-                    .then(|| ["kerekes", "kozep", "lebeg", "lanc", "aknarak"].get(hull - 0x13).map(|k| format!("tankok/{k}{}.bmp", owner.min(10))))
+                let skin = (role > 0x12)
+                    .then(|| ["kerekes", "kozep", "lebeg", "lanc", "aknarak"].get(role - 0x13).map(|k| format!("tankok/{k}{}.bmp", owner.min(10))))
                     .flatten()
                     .and_then(|s| install.resolve_texture("textures/colony/", &s));
                 let first = model.parts.first().map(|p| p.path.split('/').nth(1).unwrap_or("").to_owned()).unwrap_or_default();
