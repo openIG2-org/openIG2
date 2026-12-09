@@ -638,7 +638,7 @@ mod spot {
     pub const RACE: u32 = 0x40;
     pub const HOLDER: u32 = 0x50;
     /// Option k's left arrow = OPTION + 2k, its right arrow + 1.
-    pub const OPTION: u32 = 0x60;
+    pub const OPTION: u32 = 0x80;
     pub const LEAVE: u32 = 0x70;
     pub const READY: u32 = 0x71;
     pub const PORT_MAP: u32 = 0x72;
@@ -687,7 +687,7 @@ enum Plate {
 }
 
 /// The options rows (spec §6).
-const OPTIONS: usize = 8;
+const OPTIONS: usize = 9;
 
 /// Seat the room's members whose names are the save's humans in their saved empires, once each (a member may move
 /// on afterwards); `seated` = the members done.
@@ -801,6 +801,8 @@ mod words {
     pub const SPECTATORS_BY: [&[u8]; 2] = [b"leave (classic)", b"stay and watch"];
     pub const AI: &[u8] = b"Computer empires:";
     pub const AI_BY: [&[u8]; 2] = [b"classic", b"enhanced"];
+    pub const ALLIANCE: &[u8] = b"Alliance victory:";
+    pub const ALLIANCE_BY: [&[u8]; 2] = [b"off (classic)", b"allies win together"];
     pub const NEED_TWO: &[u8] = b"Two empires are needed to start";
     pub const WAITING: &[u8] = b"Not everyone is ready: press again to start anyway";
     pub const START_ANYWAY: &[u8] = b"Start anyway";
@@ -1629,7 +1631,8 @@ impl MpScreen {
                     4 => GalaxyOptions { host_time: up, ..o },
                     5 => GalaxyOptions { formation: up, ..o },
                     6 => GalaxyOptions { spectators: up, ..o },
-                    _ => GalaxyOptions { enhanced_ai: up, ..o },
+                    7 => GalaxyOptions { enhanced_ai: up, ..o },
+                    _ => GalaxyOptions { alliance_victory: up, ..o },
                 };
                 lobby.set_options(n);
             }

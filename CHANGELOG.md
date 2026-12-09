@@ -31,6 +31,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - Fleets the story always shows, like Professor Zaschkin's ship in the capture mission, now appear on the starmap and minimap anywhere, not only inside radar range, and can be intercepted (#117).
 - A mod's added ship hull now shows its 3D model in the ship designer (with the right parts to fit), and its research entry shows the original hull's ship in your race's look instead of another race's ship (#115).
 - New option "New colonies' auto-build" (Game tab): choose which auto-build mode every planet you take over starts with (colonised, conquered, won by diplomacy or in battle, or rebelled to you), instead of always Civilian; it works in multiplayer too (#136).
+- New option "Alliance victory" (Game tab, and a row in the multiplayer room): outside a campaign, you win when every other living empire is your ally, instead of having to fight your allies to end the game.
 - Hired mercenaries, the campaign's story fleets and the travelling merchant's special ship offers now bring their real designs (a heavy battleship is no longer a lone destroyer) (#116).
 
 ### Multiplayer

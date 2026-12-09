@@ -629,3 +629,55 @@ fn new_colony_autobuild_in_the_command_and_the_save() {
         assert_ne!(ig2_net::state_hash(&back, &[]), ig2_net::state_hash(&old, &[]), "it is in the hash");
     });
 }
+
+/// ADR 0094: outside a campaign an empire whose living others are all its allies wins, each machine for its own
+/// empire; off (the original) only the last empire alive wins. Kept in the save and the hash.
+#[test]
+fn alliance_victory_outside_a_campaign() {
+    use ig2_net::snapshot::Snapshot;
+    use ig2_sim::diplomacy::Relation;
+    use ig2_sim::game::{GameOver, LocalView};
+    use ig2_sim::save::va;
+    let Some(inst) = Install::from_env(Lang::En).map(|i| i.expect("valid install")) else {
+        eprintln!("IG2_INSTALL_DIR not set; skipping");
+        return;
+    };
+    let rules = common::game_rules(&inst);
+    common::with_start_data(&inst, |data| {
+        // Humans 1 and 2, computers 4 and 5; `me`'s machine, the allied pairs, the empires that die (in order).
+        let run = |on: bool, me: u8, allies: &[(usize, usize)], dying: &[u8]| {
+            let o = GalaxyOptions { alliance_victory: on, ..GalaxyOptions::default() };
+            let mut g = GalaxyStart::new(4242, o, [1, 2, 3, 4, 5, 6, 7, 8], vec![4, 5]).build(data, &rules, 1, &[1, 2], 99);
+            let alive: Vec<u8> = (1..=8).filter(|&e| g.state.mem.u8(va::EMPIRE_ALIVE + e as u32) != 0).collect();
+            assert_eq!(alive, [1, 2, 4, 5]);
+            g.local = LocalView { empire: me, ..LocalView::default() };
+            assert_eq!(g.local_view().empire, me);
+            for &(a, b) in allies {
+                for (x, y) in [(a, b), (b, a)] {
+                    g.state.mem.set_u8(va::RELATIONS + ((x * 19 + y) * Relation::SIZE) as u32 + 0x25, 5);
+                }
+            }
+            for &e in dying {
+                g.empire_dies(e, &[]);
+            }
+            (g.alliance_victory, g.over)
+        };
+        let humans = [(1, 2)];
+        assert_eq!(run(true, 1, &humans, &[4, 5]), (true, Some(GameOver::Won)), "two allied humans: the first wins");
+        assert_eq!(run(true, 2, &humans, &[4, 5]), (true, Some(GameOver::Won)), "and the second");
+        assert_eq!(run(false, 1, &humans, &[4, 5]), (false, None), "classic: no alliance win");
+        assert_eq!(run(true, 1, &humans, &[4]), (true, None), "a non-ally left");
+        let with_ai = [(1, 4)];
+        assert_eq!(run(true, 1, &with_ai, &[5]), (true, None), "human 2 still alive and not allied");
+        assert_eq!(run(true, 1, &with_ai, &[5, 2]), (true, Some(GameOver::Won)), "allied only with a computer");
+        assert_eq!(run(true, 2, &with_ai, &[5, 2]), (true, Some(GameOver::Lost)));
+
+        let start = |on| GalaxyStart::new(4242, GalaxyOptions { alliance_victory: on, ..GalaxyOptions::default() }, [1, 2, 3, 4, 5, 6, 7, 8], vec![4]).build(data, &rules, 1, &[1, 2], 99);
+        let (classic, on) = (Snapshot::capture(&start(false), &[], 0, 0), Snapshot::capture(&start(true), &[], 0, 0));
+        assert_eq!(on.state.len(), classic.state.len() + 19 + 1, "off writes nothing (a version 17 state)");
+        let back = on.restore(&rules).unwrap().0;
+        assert!(back.alliance_victory, "the save keeps it");
+        assert!(!classic.restore(&rules).unwrap().0.alliance_victory);
+        assert_ne!(ig2_net::state_hash(&back, &[]), ig2_net::state_hash(&classic.restore(&rules).unwrap().0, &[]), "it is in the hash");
+    });
+}

@@ -388,6 +388,9 @@ pub struct Game<'r> {
     pub auto_research: [u8; EMPIRES],
     /// Ours (ADR 0045): the computer empires play the enhanced ruleset (`ai::enhanced`); false = the original. Synced.
     pub enhanced_ai: bool,
+    /// Ours (ADR 0094): outside a campaign, a living empire with only allies left alive wins (`MegnyeresEllenoriz`'s
+    /// campaign-only step 2 for every game); false = the original. Synced.
+    pub alliance_victory: bool,
     /// Ours (ADR 0093): the auto-build mode each human empire's new colonies start with: 0 = the original's mode 1,
     /// `m + 1` = mode `m` (0 = none). Synced.
     pub new_colony_autobuild: [u8; EMPIRES],
@@ -529,6 +532,7 @@ impl<'r> Game<'r> {
             spectators: false,
             auto_research: [0; EMPIRES],
             enhanced_ai: false,
+            alliance_victory: false,
             new_colony_autobuild: [0; EMPIRES],
             story_fixes: false,
             stats: Default::default(),
@@ -564,6 +568,7 @@ impl<'r> Game<'r> {
             spectators: self.spectators,
             auto_research: self.auto_research,
             enhanced_ai: self.enhanced_ai,
+            alliance_victory: self.alliance_victory,
             new_colony_autobuild: self.new_colony_autobuild,
             story_fixes: self.story_fixes,
             stats: self.stats.clone(),

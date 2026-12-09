@@ -600,6 +600,8 @@ impl App {
                 w.game.enhanced_ai = self.settings.int(crate::display::ENHANCED_AI) == Some(1);
                 // Ours (ADR 0052): the campaign story's ruleset, likewise.
                 w.game.story_fixes = self.settings.int(crate::display::STORY_FIXES) == Some(1);
+                // Ours (ADR 0094): the alliance victory outside a campaign, likewise.
+                w.game.alliance_victory = self.settings.int(crate::display::ALLIANCE_VICTORY) == Some(1);
                 // `MainScr` 0x4fef1b: `StoreScenarioDescription` after `Betolt_Scenario`.
                 w.scenario = matches!(st, Start::Scenario { .. });
                 w.ui.scenario = w.scenario;

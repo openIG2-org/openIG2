@@ -86,7 +86,8 @@ impl Game<'_> {
     /// alive, the human alive and the screen below 0xE → won. SP campaign only: no living non-ally → won; one
     /// empire left, not allied, `StoryAdat+0xc8 == 0`, and the human more than twice its power
     /// (`BirodalomEro`) and planets (`BirodalomHanyBolygo`) → `StoryAdat+0xcc = it`, story 0x195 starts.
-    /// `GameStarted` is [`Game::over`] being `None`. Canonical multiplayer: the first test is each peer's own (its
+    /// `GameStarted` is [`Game::over`] being `None`. Ours (ADR 0094, [`Game::alliance_victory`]): outside a campaign,
+    /// the own empire alive and every other living one allied with it (level 5) → won, in multiplayer per peer. Canonical multiplayer: the first test is each peer's own (its
     /// local empire; the sim runs only while a game screen is up), the result per peer only (`over`, the events).
     pub(super) fn victory_check(&mut self, later: &[u8]) {
         let g = self.globals();
@@ -100,8 +101,17 @@ impl Game<'_> {
         let enemies = others.iter().filter(|&&e| level(e) != 5).count();
         let human = alive(g.en);
         let campaign = m.i32(va::CAMPAIGN_TYPE) > 0;
+        let allied = |e: usize| m.u8(va::RELATIONS + ((own * EMPIRES + e) * Relation::SIZE) as u32 + 0x25) == 5;
+        let allies_only = (1..=g.pp.min(EMPIRES - 1)).all(|e| e == own || !alive(e) || allied(e));
         if !rivals && alive(own) && (canonical || m.i32(va::AKT_KEP) < 0xe) {
             self.game_over(GameOver::Won);
+        }
+        // Ours (ADR 0094): outside a campaign step 2's alliance win for each machine's own empire; no surrender story.
+        if self.alliance_victory && !campaign {
+            if alive(own) && allies_only {
+                self.game_over(GameOver::Won);
+            }
+            return;
         }
         if g.multiplayer || !campaign {
             return;

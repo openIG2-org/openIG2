@@ -89,6 +89,8 @@ row: with it on, each human side with six or more ships picks a formation before
 Its "Defeated players" row (off: leave, as in the original; on: stay and watch) lets a player whose empire falls
 return to the starmap, see the whole map and chat, without giving orders, until they leave. With it on, others can
 also join the running game with Join under a new name to watch it.
+Its "Alliance victory" row (off, as in the original; or allies win together, ADR 0094) lets the game end in a win for every
+human whose living allies are all that is left.
 Its "Computer empires" row (classic, as in the original; or enhanced, ADR 0045) sets how the computer empires run
 their economy and research for the whole game.
 Each computer slot shows its level after "Computer": easy (the default, as in the original), normal or hard. The
@@ -223,6 +225,7 @@ Shift and Alt can't be changed; typing names and chat always uses the real keys.
 | Title music with intro (`TitleMusicWithIntro`) | On by default: the title video is silent over the game's and the studio's logos and its music starts with the intro (ADR 0051); off = the original: the music from the first logo |
 | Campaign story (`StoryFixes`) | Classic by default: a new campaign's story plays as in the original. Enhanced (ADR 0052): the original's story slips are fixed; so far the siege episode's five enemy fleets start at the planet they besiege instead of the galaxy's corner. The game keeps the choice it started with (saved with it) |
 | New colonies' auto-build (`NewColonyAutoBuild`) | Classic by default: every planet you take over starts with auto-build mode Civilian, as in the original. Or pick any mode of the colony menu (None, Production, Technological, Military, Ship production, Tank production, Spy centres, Trade): colonised planets and those won by conquest, diplomacy, battles or rebellion start with it (a mode your race's menu lacks gives Civilian); computer empires are unchanged; works in multiplayer (ADR 0093) |
+| Alliance victory (`AllianceVictory`) | Classic by default: outside a campaign only the last empire standing wins, as in the original. Enhanced: you win when your empire lives and every other living empire is your ally (relation level 5); a generated galaxy's multiplayer room has the same choice ("Alliance victory": off, or allies win together). The campaign is unchanged (ADR 0094) |
 | Voice volume (`VoiceVolume`) | Under "Sound": Same as sound (default, the original: speech follows the sound slider) or 0–100 %: the advisors', messages', start and aliens' speech at their own volume, the sound slider then sets the effects only (ADR 0058) |
 | Extra game speeds (`ExtraSpeeds`) | Off by default: in single player the fastest speed's key (3) or top-bar button pressed again while it runs makes the game go twice, then four times faster ("x2"/"x4" by the button); any other speed or a slow-down (an enemy near, a message) ends it, a space battle runs at its usual speed (ADR 0058). Multiplayer keeps the room's speeds |
 

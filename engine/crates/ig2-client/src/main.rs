@@ -258,6 +258,9 @@ pub struct Options {
     /// `--stage-win DAYS`: once the game has run DAYS days every other empire dies, so the next tick's victory check
     /// ends it as won (the game-end trace's staging, re/rules/game-end.md §10; tests the end and its statistics).
     pub stage_win: Option<u32>,
+    /// `--stage-alliance DAYS`: as `--stage-win`, but the first other living empire survives as the own empire's ally
+    /// (level 5 both ways): the alliance victory's staging (ADR 0094).
+    pub stage_ally: bool,
     /// `--stage-queue`: the snapshot's selected planet gets a production queue (`starmap_panels::stage_queue`).
     pub stage_queue: bool,
     /// `--dip-pick M,R;M,R…`: the diplomacy snapshot picks this menu path first (the modern page's replayed press).
@@ -416,6 +419,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         ui_frames: 150,
         trade_cheat: false,
         stage_win: None,
+        stage_ally: false,
         stage_queue: false,
         dip_pick: None,
         design_edit: None,
@@ -564,6 +568,10 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--design-edit" => o.design_edit = Some(val()?.parse().map_err(|e| format!("--design-edit: {e}"))?),
             "--design-ok" => o.design_ok = true,
             "--stage-win" => o.stage_win = Some(val()?.parse().map_err(|e| format!("--stage-win: {e}"))?),
+            "--stage-alliance" => {
+                o.stage_win = Some(val()?.parse().map_err(|e| format!("--stage-alliance: {e}"))?);
+                o.stage_ally = true;
+            }
             "--dkm" => {
                 let v: Vec<f32> = val()?.split(',').map(|x| x.trim().parse().map_err(|e| format!("--dkm: {e}"))).collect::<Result<_, _>>()?;
                 o.dkm = Some(v.try_into().map_err(|_| "--dkm: three numbers".to_string())?);

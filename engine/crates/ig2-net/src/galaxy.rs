@@ -39,6 +39,9 @@ pub struct GalaxyOptions {
     /// Ours (ADR 0045, enhanced; off = the original): the computer empires play the enhanced ruleset
     /// (`Game::enhanced_ai`).
     pub enhanced_ai: bool,
+    /// Ours (ADR 0094, enhanced; off = the original): an empire with only allies left alive wins
+    /// (`Game::alliance_victory`).
+    pub alliance_victory: bool,
     /// Ours (ADR 0085 §4; `None` = the original): a custom game, the galaxy's planet count and seed and each seat's
     /// start values; the seats' holders, races and computer levels stay the room's.
     pub custom: Option<RoomCustom>,
@@ -46,7 +49,7 @@ pub struct GalaxyOptions {
 
 impl Default for GalaxyOptions {
     fn default() -> Self {
-        Self { planets: 40, ais: 2, shape: 1, battle_status: 0, host_time: false, formation: false, spectators: false, difficulty: [1; 8], enhanced_ai: false, custom: None }
+        Self { planets: 40, ais: 2, shape: 1, battle_status: 0, host_time: false, formation: false, spectators: false, difficulty: [1; 8], enhanced_ai: false, alliance_victory: false, custom: None }
     }
 }
 
@@ -146,6 +149,7 @@ impl GalaxyOptions {
             spectators: self.spectators,
             difficulty: self.difficulty.map(|d| d.clamp(1, 3)),
             enhanced_ai: self.enhanced_ai,
+            alliance_victory: self.alliance_victory,
             custom: self.custom.map(RoomCustom::clamped),
         }
     }
@@ -240,6 +244,7 @@ impl GalaxyStart {
         game.realtime.formation.on = self.options.formation;
         game.spectators = self.options.spectators;
         game.enhanced_ai = self.options.enhanced_ai;
+        game.alliance_victory = self.options.alliance_victory;
         game.libc = Libc(session as u32);
         if self.story != 0 {
             game.story_start(self.story);
@@ -297,8 +302,8 @@ mod tests {
 
     #[test]
     fn options_are_clamped() {
-        let o = GalaxyOptions { planets: 33, ais: 9, shape: 0, battle_status: 7, host_time: true, formation: true, spectators: true, difficulty: [0, 1, 2, 3, 4, 9, 1, 1], enhanced_ai: true, custom: None }.clamped();
-        assert_eq!(o, GalaxyOptions { planets: 40, ais: 6, shape: 1, battle_status: 3, host_time: true, formation: true, spectators: true, difficulty: [1, 1, 2, 3, 3, 3, 1, 1], enhanced_ai: true, custom: None });
+        let o = GalaxyOptions { planets: 33, ais: 9, shape: 0, battle_status: 7, host_time: true, formation: true, spectators: true, difficulty: [0, 1, 2, 3, 4, 9, 1, 1], enhanced_ai: true, alliance_victory: true, custom: None }.clamped();
+        assert_eq!(o, GalaxyOptions { planets: 40, ais: 6, shape: 1, battle_status: 3, host_time: true, formation: true, spectators: true, difficulty: [1, 1, 2, 3, 3, 3, 1, 1], enhanced_ai: true, alliance_victory: true, custom: None });
         assert_eq!([1, 2, 3].map(nehezseg), [1, 2, 4]);
     }
 }

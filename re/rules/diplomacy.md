@@ -484,3 +484,4 @@ the death check and the end of `FRISSIT_Viszony` reads fleets or `MegnyeresEllen
      the check repeats every tick while it holds (`StartStory` of a running story is the story engine's).
 The port reports a win as `GameEvent::GameOver(Won)`; `GameStarted` is `Game::over` (only the first end counts, `game-end.md`); the
 front end owns the screens and animations. With no story or campaign, quick.scn never reaches 2.
+Port status (enhanced, ADR 0094): with `Game::alliance_victory` on (Game tab "Alliance victory", room option, off by default), `Game::victory_check` also runs step 2's alliance win (`EN` alive, `enemies` = 0) outside a campaign, per machine for its own empire; the campaign and story 0x195 are unchanged.

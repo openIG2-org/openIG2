@@ -270,6 +270,7 @@ pub fn describe(key: &str) -> &'static str {
         "SharpText" => "Letters with crisp, smooth edges on big screens.",
         "StarmapMouseCamera" => "The wheel zooms the starmap in and out.",
         "HighScoreEntry" => "A won scenario's time goes into its high-score table.",
+        "AllianceVictory" => "Outside the campaign, the next game is won together once only your allies are left alive.",
         "EnhancedAi" => "How the computer empires of the next game manage their economy and research.",
         "TitleMusicWithIntro" => "The title video's music starts with the intro, not under the logos.",
         "NewColonyAutoBuild" => "The auto-build mode your new and conquered colonies start with; Classic is Civilian, None builds nothing by itself.",

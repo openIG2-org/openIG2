@@ -21,7 +21,7 @@ use crate::wire::{self, ByteBuf, Bytes};
 
 /// The save file's magic and format version (bumped whenever an encoded type changes).
 pub const MAGIC: &[u8; 8] = b"IG2RSAVE";
-pub const VERSION: u16 = 17;
+pub const VERSION: u16 = 18;
 pub const HEADER: usize = 64;
 /// The largest state a save, a start or a replay's chunk may inflate to: the header's length is the sender's word.
 pub const MAX_STATE: usize = 64 << 20;
@@ -110,14 +110,27 @@ struct View<'a> {
     /// `Game::new_colony_autobuild` (ADR 0093; since version 17, after `custom`; nothing while all 0, so a game
     /// without it encodes and hashes as before).
     new_colony_autobuild: ZeroTail<'a>,
+    /// `Game::alliance_victory` (ADR 0094; since version 18, after the auto-build, which is then written in full;
+    /// nothing while off).
+    alliance_victory: FlagTail,
 }
 
-/// An array written only when some value isn't 0 (the newest part of the state: an older state ends before it).
-struct ZeroTail<'a>(&'a [u8; EMPIRES]);
+/// An array written only when some value isn't 0 or a later part follows (the newest parts of the state: an older
+/// state ends before them).
+struct ZeroTail<'a>(&'a [u8; EMPIRES], bool);
 
 impl Serialize for ZeroTail<'_> {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        if self.0.iter().all(|&v| v == 0) { s.serialize_unit() } else { self.0.serialize(s) }
+        if !self.1 && self.0.iter().all(|&v| v == 0) { s.serialize_unit() } else { self.0.serialize(s) }
+    }
+}
+
+/// A switch written only when on (after [`ZeroTail`]).
+struct FlagTail(bool);
+
+impl Serialize for FlagTail {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        if self.0 { s.serialize_bool(true) } else { s.serialize_unit() }
     }
 }
 
@@ -222,7 +235,8 @@ fn view<'a>(g: &'a Game, pending: &'a [Command]) -> View<'a> {
         story_fixes: g.story_fixes,
         mod_stories: &s.mod_stories,
         custom: &s.custom,
-        new_colony_autobuild: ZeroTail(&g.new_colony_autobuild),
+        new_colony_autobuild: ZeroTail(&g.new_colony_autobuild, g.alliance_victory),
+        alliance_victory: FlagTail(g.alliance_victory),
     }
 }
 
@@ -260,6 +274,7 @@ pub fn part_hashes(game: &Game, pending: &[Command]) -> Vec<(&'static str, u64)>
         ("mod_stories", encoded_hash(&v.mod_stories)),
         ("custom", encoded_hash(&v.custom)),
         ("new_colony_autobuild", encoded_hash(&v.new_colony_autobuild)),
+        ("alliance_victory", encoded_hash(&v.alliance_victory)),
     ]
 }
 
@@ -352,10 +367,12 @@ impl Snapshot {
     /// The game and its pending sim-originated commands. `uninit` stays `None`: appended records start zeroed, the
     /// same on every peer. The per-peer parts (`Game::local`, `Game::cosmetic`) are the joiner's to set.
     pub fn restore<'r>(&self, rules: &'r GameRules) -> Result<(Game<'r>, Vec<Command>), Error> {
-        let (o, custom, autobuild) = match wire::from_slice::<(Owned, Option<CustomGame>, [u8; EMPIRES])>(&self.state) {
+        let (o, custom, autobuild, alliance) = match wire::from_slice::<(Owned, Option<CustomGame>, [u8; EMPIRES], bool)>(&self.state) {
             Ok(v) => v,
+            Err(_) => match wire::from_slice::<(Owned, Option<CustomGame>, [u8; EMPIRES])>(&self.state) {
+            Ok((o, c, a)) => (o, c, a, false),
             Err(_) => match wire::from_slice::<(Owned, Option<CustomGame>)>(&self.state) {
-            Ok((o, c)) => (o, c, [0; EMPIRES]),
+            Ok((o, c)) => (o, c, [0; EMPIRES], false),
             Err(_) => (match wire::from_slice(&self.state) {
             Ok(o) => o,
             Err(e) => wire::from_slice::<Owned<Vec<(u8, ByteBuf)>, BTreeMap<u8, (i32, i32)>, MpFormation, bool, [i32; EMPIRES], [u8; EMPIRES], Stats, bool, bool, ModStoryState14>>(&self.state)
@@ -371,7 +388,8 @@ impl Snapshot {
                 .or_else(|_| wire::from_slice::<Owned<Vec<(u8, ByteBuf)>, (), (), (), (), (), (), (), (), ()>>(&self.state).map(|o| o.upgrade(|i| i, |()| BTreeMap::new(), |()| MpFormation::default(), |()| false, |()| [0; EMPIRES], |()| [0; EMPIRES], |()| Stats::default(), |()| false, |()| false, |()| ModStoryState::default())))
                 .or_else(|_| wire::from_slice::<Owned<(), (), (), (), (), (), (), (), (), ()>>(&self.state).map(|o| o.upgrade(|()| Vec::new(), |()| BTreeMap::new(), |()| MpFormation::default(), |()| false, |()| [0; EMPIRES], |()| [0; EMPIRES], |()| Stats::default(), |()| false, |()| false, |()| ModStoryState::default())))
                 .map_err(|_| e)?,
-        }, None, [0; EMPIRES]),
+        }, None, [0; EMPIRES], false),
+        },
         },
         };
         let mut s = SaveState::from_parts(Memory::from_runs(o.mem.into_iter().map(|(at, b)| (at, b.0)).collect()), o.template.into_iter().map(|(n, b)| (n, b.0)).collect());
@@ -418,6 +436,7 @@ impl Snapshot {
         g.stats = o.stats;
         g.enhanced_ai = o.enhanced_ai;
         g.new_colony_autobuild = autobuild;
+        g.alliance_victory = alliance;
         g.story_fixes = o.story_fixes;
         g.state.mod_stories = o.mod_stories;
         Ok((g, o.pending))
@@ -481,7 +500,7 @@ impl Header {
         let u64_at = |o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap());
         let h = Header { version: u16_at(8), flags: u16_at(10), turn: u64_at(12), tick: u64_at(20), hash: u64_at(28), rules: u64_at(36) };
         // Version 4 states lack the inboxes, 4 and 5 the transfer panels, 4..=6 the formation phase (read as none),
-        // 4..=7 the spectators option (off), 4..=8 the computers' own levels (the game's), 4..=9 auto research (off), 4..=10 the statistics (none), 4..=11 the computer empires' ruleset (classic), 4..=12 the story fixes (off), 4..=13 the story mods' state (none), 4..=15 the custom game (none), 4..=16 the new colonies' auto-build (the original's).
+        // 4..=7 the spectators option (off), 4..=8 the computers' own levels (the game's), 4..=9 auto research (off), 4..=10 the statistics (none), 4..=11 the computer empires' ruleset (classic), 4..=12 the story fixes (off), 4..=13 the story mods' state (none), 4..=15 the custom game (none), 4..=16 the new colonies' auto-build (the original's), 4..=17 the alliance victory (off).
         if !(4..=VERSION).contains(&h.version) {
             return Err(Error::Version(h.version));
         }

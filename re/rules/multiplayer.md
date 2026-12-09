@@ -365,6 +365,8 @@ room's host sets each computer slot's level (`GalaxyOptions::difficulty`, easy 1
 research and production multipliers, fleet, spy and diplomacy decisions, the start's known-since) ask the empire they
 work for (`SaveState::difficulties`). The global stays 1; humans and the story keep it.
 
+Alliance victory (ours, ADR 0094, enhanced): the room option `GalaxyOptions::alliance_victory` (lobby protocol 16, snapshot version 18, `Game::alliance_victory` in the state hash) lets each machine's own empire win when every other living empire is its ally; test `alliance_victory_outside_a_campaign`.
+
 ### 7.2 The session layer (ours, ADR 0011 §4–§6; `ig2_net::session`)
 
 No UI; the lobby screens sit on top. Time is the caller's (`now`, any monotonic origin), so the policy is

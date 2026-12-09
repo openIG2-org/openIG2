@@ -428,6 +428,7 @@ struct App {
     stats_end: Option<crate::stats_screen::Match>,
     /// `--stage-win DAYS` (`crate::Options::stage_win`).
     stage_win: Option<u32>,
+    stage_ally: bool,
     /// `s_anims.txt` (the story videos' names), read on the first request.
     anim_names: Option<ig2_formats::strings::KeyedStrings>,
     /// The messages screen's talking-head clip, `MesKellAnimInditas`, and `uzenetanim_<EN>.txt` once read.
@@ -664,6 +665,7 @@ fn build(o: &crate::Options, swap: bool) -> Result<App, String> {
     // Ours (ADR 0087): a played start asks for a newer release; a scripted one stays the same picture.
     app.update = crate::update::Updater::start(!swap && o.main_menu && o.script.is_none() && app.settings.int(crate::update::KEY) != Some(0));
     app.stage_win = o.stage_win;
+    app.stage_ally = o.stage_ally;
     app.mp_join = o.mp_join.clone();
     if o.multiplayer && app.front.is_some() {
         app.front_act(crate::mainscr::Act::MultiServer);
@@ -1012,6 +1014,7 @@ impl App {
             after_video: AfterVideo::Resume,
             stats_end: None,
             stage_win: None,
+            stage_ally: false,
             anim_names: None,
             head: Default::default(),
             head_armed: false,
@@ -1168,9 +1171,17 @@ impl App {
         self.mod_dev_frame();
         if self.stage_win.is_some_and(|d| self.world.game.stats.days >= d) {
             self.stage_win = None;
+            use ig2_sim::{colony_side::EMPIRES, save::va};
             let en = self.world.game.local_view().empire as u32;
-            for e in (1..ig2_sim::colony_side::EMPIRES as u32).filter(|&e| e != en) {
-                self.world.game.state.mem.set_u8(ig2_sim::save::va::EMPIRE_ALIVE + e, 0);
+            let m = &mut self.world.game.state.mem;
+            let ally = (1..EMPIRES as u32).find(|&e| self.stage_ally && e != en && m.u8(va::EMPIRE_ALIVE + e) != 0);
+            for e in (1..EMPIRES as u32).filter(|&e| e != en && Some(e) != ally) {
+                m.set_u8(va::EMPIRE_ALIVE + e, 0);
+            }
+            if let Some(a) = ally {
+                for (x, y) in [(en, a), (a, en)] {
+                    m.set_u8(va::RELATIONS + (x * EMPIRES as u32 + y) * ig2_sim::diplomacy::Relation::SIZE as u32 + 0x25, 5);
+                }
             }
         }
         self.send_renames();

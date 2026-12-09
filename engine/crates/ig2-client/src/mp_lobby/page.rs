@@ -657,6 +657,7 @@ impl MpScreen {
                                 (w(words::FORMATION), w(words::FORMATION_BY[o.formation as usize]), o.formation, !o.formation),
                                 (w(words::SPECTATORS), w(words::SPECTATORS_BY[o.spectators as usize]), o.spectators, !o.spectators),
                                 (w(words::AI), w(words::AI_BY[o.enhanced_ai as usize]), o.enhanced_ai, !o.enhanced_ai),
+                                (w(words::ALLIANCE), w(words::ALLIANCE_BY[o.alliance_victory as usize]), o.alliance_victory, !o.alliance_victory),
                             ];
                             let cell = (ui.available_width() - 3.0 * 24.0) / 4.0;
                             for (r, four) in rows.chunks(4).enumerate() {
