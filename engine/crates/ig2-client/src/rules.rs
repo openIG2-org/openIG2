@@ -236,5 +236,6 @@ pub fn space_rules(inst: &Install, r: &ig2_rules::Rules) -> Result<SpaceRules, S
         building_hp: r.buildings.iter().map(|b| b.max_hp).collect(),
         tech_like: ig2_sim::spacewar::DesignRules::from_rules(r).tech_like,
         added_weapons: r.added_weapons.iter().map(|a| (a.tech, a.index)).collect(),
+        hull_like: if r.hulls.iter().any(|h| h.like != 0) { r.hulls.iter().map(|h| h.like).collect() } else { Vec::new() },
     })
 }

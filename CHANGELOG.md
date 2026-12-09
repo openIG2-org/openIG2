@@ -65,6 +65,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - Mods can give 3D models as glTF binary files (`.glb`) in place of the game's own model files, at the model's path or under `hires`; models made in Blender bring their own pictures and sit at the size of the model they replace (guide: "Models from Blender").
 - Mods: technologies a mod adds start unresearched in a generated galaxy, whatever technology level is picked.
 - Mods: an equipment pod can take any number of fitting technologies, so a mod can add more than five new missiles or bombs.
+- Mods: fighters built on a mod's added fighter hull fire the original hull's weapon in space battles instead of closing the game (#137).
 - Apply in the Mods page loads the changed mods at once from the main menu, with no restart.
 - Modders: `openIG2-check --new-mod FOLDER` (or New mod on the Mods page) writes a ready, commented mod to start from; with `--mod-dev` a folder mod's changed textures, sounds, texts and look files reload in the running game within a second, and rules, stories and data say "Changed, Apply to reload".
 - Mods can change rule values, texts, textures and sounds, and add techs, buildings, ship hulls, weapons, parts, tanks, races, planet types and their own stories; computer empires, saves and multiplayer games use them.

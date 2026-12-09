@@ -264,6 +264,8 @@ pub struct SpaceRules {
     /// (tech, weapon).
     pub tech_like: Vec<u8>,
     pub added_weapons: Vec<(usize, usize)>,
+    /// Ours (ADR 0069 §8): the original hull each hull plays, by hull index (empty without mods).
+    pub hull_like: Vec<u8>,
 }
 
 impl SpaceRules {
@@ -312,6 +314,7 @@ impl SpaceRules {
             building_tech: self.building_tech.clone(),
             tech_like: self.tech_like.clone(),
             added_weapons: self.added_weapons.clone(),
+            hull_like: self.hull_like.clone(),
         }
     }
 }
@@ -3709,6 +3712,8 @@ pub struct SetupRules {
     /// [`SpaceRules::tech_like`], [`SpaceRules::added_weapons`].
     pub tech_like: Vec<u8>,
     pub added_weapons: Vec<(usize, usize)>,
+    /// [`SpaceRules::hull_like`].
+    pub hull_like: Vec<u8>,
 }
 
 impl SetupRules {
@@ -3717,6 +3722,14 @@ impl SetupRules {
         match self.tech_like.get(t).copied().unwrap_or(0) {
             0 => t,
             l => l as usize,
+        }
+    }
+
+    /// The original hull whose role hull `h` plays (ADR 0069 §8): a fighter's weapon is its hull's.
+    pub fn hull_role(&self, h: i32) -> i32 {
+        match usize::try_from(h).ok().and_then(|h| self.hull_like.get(h)).copied().unwrap_or(0) {
+            0 => h,
+            l => l as i32,
         }
     }
 }
@@ -4458,7 +4471,7 @@ impl Battle {
                         design: v.design as i32,
                         owner: o,
                         race: d.pod_table as i32,
-                        class: d.hull,
+                        class: s.rules.hull_role(d.hull),
                         fleet: v.fleet as i32,
                         count: v.count,
                     }),
@@ -5142,7 +5155,8 @@ mod tests {
 
     /// A mod's items (ADR 0069 §7–§9): tech 71 is a hull tech like the cruiser's (9), 32 mounts the mod's weapon 40, 64 is
     /// like the energy shield (0x31). The units take the cruiser's ship type, weapon 40 and the shield's share; the live
-    /// table gives weapon 40 its role's damage from tech 32's firepower.
+    /// table gives weapon 40 its role's damage from tech 32's firepower. Hull 25 is a fighter hull like hull 7: its fighters
+    /// fire hull 7's weapon (class 6 → weapon 0x24), not one past the table (issue 137).
     #[test]
     fn a_mods_hull_weapon_and_shield_play_their_originals() {
         let line = |y| (0..6).map(|k| FormationSlot { cell: [40 + 8 * k, y, 5, 3], waypoint_count: 1, waypoints: [[40 + 8 * k, y, 5, 3]; 4] }).collect::<Vec<_>>();
@@ -5156,6 +5170,7 @@ mod tests {
             formations: vec![line(20), line(20)],
             tech_like,
             added_weapons: vec![(32, 40)],
+            hull_like: [vec![0; 25], vec![7]].concat(),
             ..Default::default()
         };
         let mut types = vec![ShipType::default(); 240];
@@ -5166,10 +5181,13 @@ mod tests {
         for (e, race) in [(3usize, 3i16), (6, 6)] {
             designs[e].push(design(60, 71, race, &[(32, 2), (64, 1)]));
         }
+        let mut fighter = design(5, 0, 3, &[]);
+        (fighter.hull, fighter.hull_flags[2]) = (25, 1);
+        designs[3].push(fighter);
         let fleet = |owner| SetupFleet { owner, story_id: 0, hp: 180, x: 10.0, y: 20.0 };
         let fleets = [SetupFleet::default(), fleet(3), fleet(6)];
         let ships = [SetupShip::default(), SetupShip { fleet: 1, design: 1, experience: 0 }, SetupShip { fleet: 2, design: 1, experience: 0 }];
-        let vehicles = [crate::spacewar::Vehicle { fleet: 0, design: 0x7fff, count: 0 }];
+        let vehicles = [crate::spacewar::Vehicle { fleet: 0, design: 0x7fff, count: 0 }, crate::spacewar::Vehicle { fleet: 1, design: 2, count: 3 }];
         let mut inp = SetupInput {
             fleets: vec![1, 2],
             planet: 0,
@@ -5196,6 +5214,7 @@ mod tests {
             assert_eq!((u.kind, u.hp, u.shield, u.pods), (2, 900, 135, 1));
             assert_eq!((u.mounts.len(), u.mounts[0].weapon, u.mounts[0].count, u.range_max), (1, 40, 2, 80.0));
         }
+        assert!(!slots[0].fighters.is_empty() && slots[0].fighters.iter().all(|f| f.weapon == 6));
         // Like a torpedo (13), weapon 40 follows the torpedo group's bit 13, not bit 40 & 31 = 8 (the cannons).
         let b = &mut slots[0];
         b.units[0].mounts[0].timer = -1;
