@@ -665,12 +665,15 @@ impl Design {
         out
     }
 
-    /// The left button went down at `at` (`Mouse_Lenyom`; its hot-spot acts in the tick's `Design_Main`).
+    /// The left button went down at `at` (`Mouse_Lenyom`; its hot-spot acts in the tick's `Design_Main`). Under the
+    /// modern panels (ADR 0075) the console's hot-spots are not drawn: only the 3D pod pick (`PodKivalaszto`) takes it.
     pub fn press(&mut self, _c: &Ctx, _mask: &[u8], at: [f32; 2]) {
         self.mouse = at;
         (self.buttons.0, self.buttons.1) = (true, true);
         self.pod_edges(true);
-        self.main.push(MainInput::Press(at));
+        if !self.modern {
+            self.main.push(MainInput::Press(at));
+        }
     }
 
     /// `Design_Main` on `Mouse_Lenyom`: the hot-spot under `at` acts.

@@ -20,15 +20,18 @@ use crate::starmap_modern::{self as sm};
 pub enum Act {
     /// The top bar's (the starmap HUD's acts).
     Bar(sm::Act),
-    /// A row of the list chosen (`AktTervMutato`).
+    /// A row of the list pressed (`AktTervMutato`).
     Row(usize),
+    /// The row the held list's pointer moved onto (spot 9 kept by `Mouse_Megfogva`: no sound).
+    Follow(usize),
     /// The previous (`true`) or next design (the keys' up and down).
     Key(bool),
     /// A console button (1..=8).
     Button(u32),
-    /// The open popup's row picked (`dSelected`: a hull, 1 the sale, 1 or 2 the refit choice, a tech, 0 none).
+    /// The left button let go over the open popup's row (`dSelected`: a hull, 1 the sale, 1 or 2 the refit choice, a
+    /// tech, 0 none).
     Pick(i32),
-    /// The open popup closed without a pick.
+    /// The left button let go off the popup's rows: it closes without a pick.
     Close,
     /// A pod row chosen (`DesignAktPod`).
     Pod(usize),
@@ -115,6 +118,8 @@ pub struct State {
     pub bar: sm::State,
     /// The pod −/+ pressed and still held (the original's latch).
     count: Option<(usize, bool)>,
+    /// The list pressed and the left button still down (spot 9's `Mouse_Megfogva`): the row under the pointer follows.
+    list: bool,
 }
 
 const LIST_W: f32 = 400.0;
@@ -154,7 +159,7 @@ pub fn show(ctx: &egui::Context, v: &View, st: &mut State) -> Vec<Act> {
     let room = bottom - 16.0 - top;
     egui::Area::new(egui::Id::new("dmh-list")).fixed_pos(pos2(ds::EDGE, top)).fade_in(false).show(ctx, |ui| {
         ds::entrance(ui);
-        ds::panel(ui, PanelKind::Deep, 0.88, 16.0, |ui| list(ui, v, room - 32.0 - 34.0, &mut acts));
+        ds::panel(ui, PanelKind::Deep, 0.88, 16.0, |ui| list(ui, v, st, room - 32.0 - 34.0, &mut acts));
     });
     // The console under the data panel, kept between the properties and the exit (4:3).
     let cw = ctx.memory(|m| m.area_rect(egui::Id::new("dmh-console"))).map_or(560.0, |r| r.width());
@@ -190,9 +195,14 @@ pub fn show(ctx: &egui::Context, v: &View, st: &mut State) -> Vec<Act> {
         }
         _ => {}
     }
-    // A press on another control closes the popup itself (`Design::modern_act`).
-    if acts.iter().any(|a| matches!(a, Act::Row(_) | Act::Button(_) | Act::Pod(_) | Act::Name)) {
-        acts.retain(|a| *a != Act::Close);
+    // `Design_Main` (§6.1): a popup lives while the left button that opened it is held; let go off its rows (or gone
+    // up before it was drawn) it closes unpicked.
+    let (down, released) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_released()));
+    if v.popup.is_some() && !down && !acts.iter().any(|a| matches!(a, Act::Pick(_))) {
+        acts.push(Act::Close);
+    }
+    if !down || released {
+        st.list = false;
     }
     if !ctx.input(|i| i.pointer.any_down()) {
         st.count = None;
@@ -202,7 +212,7 @@ pub fn show(ctx: &egui::Context, v: &View, st: &mut State) -> Vec<Act> {
 }
 
 /// The list's title and the designs with their hull, the chosen one selected, obsolete ones muted.
-fn list(ui: &mut Ui, v: &View, height: f32, acts: &mut Vec<Act>) {
+fn list(ui: &mut Ui, v: &View, st: &mut State, height: f32, acts: &mut Vec<Act>) {
     let w = LIST_W - 32.0;
     ui.set_width(w);
     ui.spacing_mut().item_spacing.y = 8.0;
@@ -212,10 +222,16 @@ fn list(ui: &mut Ui, v: &View, height: f32, acts: &mut Vec<Act>) {
     egui::ScrollArea::vertical().scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() }).max_height(height.max(26.0 * 4.0)).min_scrolled_height(height.max(26.0 * 4.0)).auto_shrink([false, true]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let k = ds::tokens();
+        // The shown rows' first and last (n, rect): a held pointer above or below them keeps to the edge row
+        // (`pick_row`'s clamp to `Kezdet + 1 ..= Kezdet + 15`).
+        let mut shown: Option<((usize, Rect), (usize, Rect))> = None;
         for r in &v.rows {
             // A list row (`.ig-list li`) with the hull at its right in 14, muted (silver on the chosen row).
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+            if ui.clip_rect().intersects(rect) {
+                shown = Some((shown.map_or((r.n, rect), |s| s.0), (r.n, rect)));
+            }
             let on = r.n == v.pointer;
             ds::row_back(ui, rect, ds::hover_t(ui.ctx(), resp.id, resp.hovered()), on);
             let inner = rect.shrink2(vec2(8.0, 0.0));
@@ -226,9 +242,18 @@ fn list(ui: &mut Ui, v: &View, height: f32, acts: &mut Vec<Act>) {
             // No tooltip: it stood over the rows below the pointer.
             if ds::pressed(&resp) {
                 acts.push(Act::Row(r.n));
+                st.list = true;
+            } else if st.list && r.n != v.pointer && over(ui, rect) {
+                acts.push(Act::Follow(r.n));
             }
             if r.n == v.pointer && ui.ctx().input(|i| i.key_pressed(egui::Key::ArrowUp) || i.key_pressed(egui::Key::ArrowDown)) {
                 resp.scroll_to_me(None);
+            }
+        }
+        if let (true, Some(((first, a), (last, b))), Some(p)) = (st.list, shown, ui.ctx().pointer_latest_pos()) {
+            let edge = if p.y < a.top() { Some(first) } else if p.y >= b.bottom() { Some(last) } else { None };
+            if let Some(n) = edge.filter(|&n| n != v.pointer && !acts.contains(&Act::Row(n))) {
+                acts.push(Act::Follow(n));
             }
         }
     });
@@ -346,11 +371,7 @@ fn parts(ui: &mut Ui, v: &View, st: &mut State, pw: f32, acts: &mut Vec<Act>) {
                     ui.vertical(|ui| {
                         ui.set_width(w - 40.0 - 12.0);
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        for (sel, name) in &pop.rows {
-                            if ds::pressed(&ui.add(ListRow::new(name).font(Font::BODY.sized(16.0)).selected(*sel != 0 && *name == p.tech))) {
-                                acts.push(Act::Pick(*sel));
-                            }
-                        }
+                        popup_rows(ui, &pop.rows, Font::BODY.sized(16.0), acts);
                     });
                 });
                 let rect = r.response.rect;
@@ -358,10 +379,6 @@ fn parts(ui: &mut Ui, v: &View, st: &mut State, pw: f32, acts: &mut Vec<Act>) {
                     p.rect_filled(rect, ds::RADIUS_PLATE, k.glass_deep);
                     ds::rim(p, rect, ds::RADIUS_PLATE, k.rim);
                 });
-                // A press anywhere else closes it.
-                if ui.input(|i| i.pointer.any_pressed()) && !ui.rect_contains_pointer(rect) && !resp.hovered() {
-                    acts.push(Act::Close);
-                }
             });
         }
     }
@@ -413,7 +430,7 @@ fn console(ui: &mut Ui, v: &View, acts: &mut Vec<Act>) {
             let b = ui.add_enabled(*on, Plate::new(label).width(70.0).height(48.0).primary(open || (*id == 5 && v.editing)).font(Plate::FONT.sized(17.0)));
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("dmh-button", *id)), b.rect));
             if ds::pressed(&ds::tip(b, ds::tip_text(&v.tips, *id))) {
-                acts.push(if open { Act::Close } else { Act::Button(*id) });
+                acts.push(Act::Button(*id));
             }
         }
         if ds::pressed(&key(ui, Icon::ChevronRight)) {
@@ -422,11 +439,11 @@ fn console(ui: &mut Ui, v: &View, acts: &mut Vec<Act>) {
     });
 }
 
-/// A console button's popup (the hulls of "new", the sale, the refit choice) as a deep panel; a pick sends its row,
-/// a press elsewhere closes it.
+/// A console button's popup (the hulls of "new", the sale, the refit choice) as a deep panel, up while the left button
+/// that opened it is held: the row under the pointer lit, the release over it its pick.
 fn popup(ctx: &egui::Context, p: &Popup, at: egui::Pos2, pivot: Align2, acts: &mut Vec<Act>) {
     let t = ds::open_t(ctx, egui::Id::new("dmh-popup"), true);
-    let r = egui::Area::new(egui::Id::new("dmh-popup")).pivot(pivot).fixed_pos(at + vec2(0.0, (1.0 - t) * 8.0)).order(egui::Order::Foreground).constrain(true).fade_in(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::new("dmh-popup")).pivot(pivot).fixed_pos(at + vec2(0.0, (1.0 - t) * 8.0)).order(egui::Order::Foreground).constrain(true).fade_in(false).show(ctx, |ui| {
         ds::entrance(ui);
         ui.multiply_opacity(t);
         ds::panel(ui, PanelKind::Deep, 0.96, 8.0, |ui| {
@@ -436,19 +453,28 @@ fn popup(ctx: &egui::Context, p: &Popup, at: egui::Pos2, pivot: Align2, acts: &m
             let room = ui.ctx().screen_rect().width() - 2.0 * ds::EDGE - 16.0;
             ui.set_width((widest + 2.0 * ds::SPACE[1] + ds::SPACE[2]).clamp(320.0f32.min(room), room));
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::ScrollArea::vertical().scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() }).max_height(26.0 * 14.0).show(ui, |ui| {
-                for (sel, name) in &p.rows {
-                    if ds::pressed(&ui.add(ListRow::new(name).font(f))) {
-                        acts.push(Act::Pick(*sel));
-                    }
-                }
-            });
+            egui::ScrollArea::vertical().scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() }).max_height(26.0 * 14.0).show(ui, |ui| popup_rows(ui, &p.rows, f, acts));
         });
     });
-    let on_button = ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("dmh-button", p.button)))).is_some_and(|b| ctx.pointer_latest_pos().is_some_and(|q| b.contains(q)));
-    if ctx.input(|i| i.pointer.any_pressed()) && !r.response.contains_pointer() && !on_button {
-        acts.push(Act::Close);
+}
+
+/// A popup's rows (`dSelected` while held, §6.1): the one under the pointer lit, the left button's release over it
+/// its pick. The pointer, not the row's hover: a press held from a plate keeps the other widgets from hovering.
+fn popup_rows(ui: &mut Ui, rows: &[(i32, String)], f: Font, acts: &mut Vec<Act>) {
+    let released = ui.input(|i| i.pointer.primary_released());
+    for (sel, name) in rows {
+        let next = Rect::from_min_size(ui.next_widget_position(), vec2(ui.available_width(), 26.0));
+        let hit = over(ui, next);
+        ui.add(ListRow::new(name).font(f).selected(hit));
+        if hit && released {
+            acts.push(Act::Pick(*sel));
+        }
     }
+}
+
+/// The pointer is over `r` and inside what `ui` shows (a scrolled-out row is not).
+fn over(ui: &Ui, r: Rect) -> bool {
+    ui.ctx().pointer_latest_pos().is_some_and(|p| r.contains(p) && ui.clip_rect().contains(p))
 }
 
 #[cfg(test)]
@@ -516,7 +542,8 @@ mod tests {
     fn the_panels_keep_their_places() {
         for (w, name) in [(1380.0, "Fighter"), (1440.0, "Fighter"), (1920.0, &*"Very long translated design name ".repeat(4)), (2520.0, "Destroyer")] {
             let (ctx, acts) = run(&view(name), &mut State::default(), w);
-            assert_eq!(acts, vec![Act::Hold(None)], "{w}");
+            // The pod list up with no button held closes (its release came before it was drawn).
+            assert_eq!(acts, vec![Act::Close, Act::Hold(None)], "{w}");
             let r = |id: &str| ctx.memory(|m| m.area_rect(egui::Id::new(id))).unwrap();
             let (l, d, p, pr, c) = (r("dmh-list"), r("dmh-data"), r("dmh-parts"), r("dmh-props"), r("dmh-console"));
             assert!((l.width() - LIST_W).abs() < 1.0 && (p.width() - PARTS_W).abs() < 1.0 && (pr.width() - LIST_W).abs() < 1.0, "{w}: {l:?} {p:?}");
@@ -549,6 +576,66 @@ mod tests {
             assert!(acts.contains(&Act::Row(want)), "{at:?}: {acts:?}");
         }
     }
+    /// One frame of `v` with the pointer at `at` and the left button's `press` (true down, false up), if any.
+    fn frame(ctx: &egui::Context, v: &View, st: &mut State, t: &mut f64, at: egui::Pos2, press: Option<bool>) -> Vec<Act> {
+        *t += 1.0 / 60.0;
+        let mut events = vec![egui::Event::PointerMoved(at)];
+        if let Some(pressed) = press {
+            events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+        }
+        let screen = Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0)));
+        let mut acts = Vec::new();
+        let _ = ctx.run(egui::RawInput { screen_rect: screen, time: Some(*t), events, ..Default::default() }, |ctx| acts = show(ctx, v, st));
+        acts
+    }
+
+    /// `Design_Main` (§6.1): the "new" popup follows the held left button: pressed on its plate, the button let go
+    /// over a hull picks it; let go on the plate (a plain click) it closes unpicked.
+    #[test]
+    fn a_popup_picks_on_the_release_over_its_row() {
+        let mut v = rows(9);
+        v.buttons = vec![(1, "New".into(), true), (3, "Redesign".into(), true), (4, "Delete".into(), true)];
+        for drag in [true, false] {
+            v.popup = None;
+            let (ctx, _) = run(&v, &mut State::default(), 1920.0);
+            ctx.set_style(crate::gui::style(&crate::theme::Theme::modern()));
+            let plate = ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("dmh-button", 1u32)))).unwrap().center();
+            let (mut st, mut t) = (State::default(), 1.0);
+            frame(&ctx, &v, &mut st, &mut t, plate, None);
+            assert!(frame(&ctx, &v, &mut st, &mut t, plate, Some(true)).contains(&Act::Button(1)));
+            v.popup = Some(Popup { button: 1, rows: vec![(3, "Destroyer".into()), (5, "Cruiser".into())] });
+            let held = frame(&ctx, &v, &mut st, &mut t, plate, None);
+            assert!(!held.contains(&Act::Close), "{held:?}");
+            let pop = ctx.memory(|m| m.area_rect(egui::Id::new("dmh-popup"))).unwrap();
+            let at = if drag { pos2(pop.left() + 60.0, pop.top() + 8.0 + 26.0 + 13.0) } else { plate };
+            frame(&ctx, &v, &mut st, &mut t, at, None);
+            let acts = frame(&ctx, &v, &mut st, &mut t, at, Some(false));
+            if drag {
+                assert!(acts.contains(&Act::Pick(5)) && !acts.contains(&Act::Close), "{acts:?}");
+            } else {
+                assert!(acts.contains(&Act::Close) && !acts.iter().any(|a| matches!(a, Act::Pick(_))), "{acts:?}");
+            }
+        }
+    }
+
+    /// Spot 9 held (`Mouse_Megfogva`): the list's row follows the pointer down the rows until the release.
+    #[test]
+    fn a_held_list_follows_the_pointer() {
+        let v = rows(9);
+        let (ctx, _) = run(&v, &mut State::default(), 1920.0);
+        ctx.set_style(crate::gui::style(&crate::theme::Theme::modern()));
+        let list = ctx.memory(|m| m.area_rect(egui::Id::new("dmh-list"))).unwrap();
+        let row = |n: f32| pos2(list.left() + 100.0, list.top() + 16.0 + 26.0 + 8.0 + 26.0 * n + 13.0);
+        let (mut st, mut t) = (State::default(), 1.0);
+        frame(&ctx, &v, &mut st, &mut t, row(1.0), None);
+        assert!(frame(&ctx, &v, &mut st, &mut t, row(1.0), Some(true)).contains(&Act::Row(2)));
+        assert!(frame(&ctx, &v, &mut st, &mut t, row(4.0), None).contains(&Act::Follow(5)));
+        assert!(frame(&ctx, &v, &mut st, &mut t, pos2(row(0.0).x, list.top() - 40.0), None).contains(&Act::Follow(1)));
+        assert!(frame(&ctx, &v, &mut st, &mut t, pos2(row(0.0).x, list.bottom() + 200.0), None).contains(&Act::Follow(9)));
+        frame(&ctx, &v, &mut st, &mut t, row(4.0), Some(false));
+        assert!(!frame(&ctx, &v, &mut st, &mut t, row(6.0), None).iter().any(|a| matches!(a, Act::Follow(_))));
+    }
+
     /// The view with `rows` designs and nothing being edited.
     fn rows(rows: usize) -> View {
         let mut v = view("Laser");

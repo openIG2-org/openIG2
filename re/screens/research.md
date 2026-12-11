@@ -364,7 +364,7 @@ the toggles show what was sent. Each has a tooltip (hot-spots 0x40..=0x42, Engli
 `MULTIGET_Research`: re/rules/production-research.md §2.4 (runtime report traces/2026-10-17-research-orders.md).
 
 ## 7. Client status
-With the Modern interface (`Interface`, default; ADR 0071 and its amendment: on the design kit with the original's turning wire models, `research_modern.rs`) the screen is egui console plates whose clicks run the screen's own code; the classic screen is unchanged when the option is off, in input scripts and in captures.
+With the Modern interface (`Interface`, default; ADR 0071 and its amendment: on the design kit with the original's turning wire models, `research_modern.rs`) the screen is egui console plates whose clicks run the screen's own code; the classic screen is unchanged when the option is off, in input scripts and in captures. Off its panels a left press chooses and grabs a model (`Research::press_models`: `CheckIfTalalmanyokFolottVan`, §4.1) and the right button grips the ball (`Research3DUpdate`'s grab test); the labs' tooltips (0x13..=0x18, `GetString(4, 1, 0x11..=0x16)`) are the detail panel's labs row's, one per lab the tech needs (the exe's: while that lab's cone shows).
 `ig2-client::research` (scene, lists, labs, lasers, presses, button lines `Lines`/`draw_arrow`, tooltips
 `model_tip`, `ResearchModels::centres`/`models_under`, input `Research::{buttons, poll, edge, gy, mouse_old,
 ball_grip, model_grip}`, `Research::press(.., left)`, sounds per audio.md §6, keys `window.rs` `research_key`/`research_key_seen`); lights

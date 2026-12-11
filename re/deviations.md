@@ -13,9 +13,6 @@ free number (549).
 
 | # | Area | What differs (ours vs exe) | Player-visible? | Spec |
 |---|---|---|---|---|
-| 522 | research, modern screen | open: the 3D tech models cannot be clicked or grabbed, the ball cannot be dragged and the lab tooltips (0x13-0x18) are missing | yes | research.md §7 |
-| 524 | design, modern screen | open-fix: the popups (new, delete, modify OK, pod tech list) stay up until a pick or a press elsewhere instead of following the held left button; the left button's 3D pod pick on the hull is off under the panels | yes | design.md §14 |
-| 526 | design, modern screen | the list rows, plates and popup rows act on a press, never on the release of a held left button, so a drag over the rows or from a plate onto a popup row does nothing; the list scrolls with the wheel and its own bar at any length (the exe's thumb, spot 10, only past 15 designs); the previous/next keys beside the plates are the remake's; orders go out at once instead of a few frames later | no | design.md §6.1, ADR 0075 |
 
 ## Open: minor
 
@@ -126,6 +123,7 @@ free number (549).
 | 546 | new game, starting designs and techs | the starting ship designs and the tech names are written in the game language's `txt17` (Hungarian line where that slot is empty or "-"); the exe writes the Hungarian names in every language (its English saves list "Vadász", "Romboló"). A Hungarian install is identical; race names and the first fleet name stay as the exe writes them | yes | new-game.md, ADR 0017 |
 | 547 | every text field | the standard editing keys on top of the exe's (characters, Backspace, Delete, arrows, Home, End): Shift+arrows/Home/End select, Ctrl+arrows and Ctrl+Backspace/Delete work by word, Ctrl+A/C/X/V/Z, Shift+Insert, Ctrl+Insert, Shift+Delete; typing replaces a selection; a pasted first line follows the field's own limits; on the egui-drawn fields a press places the caret, a drag selects, a double click selects a word; the password field copies and cuts nothing. The exe's `DoKeyboard` has none of these. | yes | input.md §1 |
 | 548 | starmap, minimap | a fleet the story always shows (Professor Zaschkin's ship) is drawn on the minimap even with the exe's state bit 0 set, where the exe hides it there; the starmap itself matches | no | starmap.md §4.1, §8 |
+| 526 | design, modern screen | the list scrolls with the wheel and its own bar at any length (the exe's thumb, spot 10, only past 15 designs); the previous/next keys beside the plates are the remake's; orders go out at once instead of a few frames later | no | design.md §14, ADR 0075 |
 
 ## Enhanced
 

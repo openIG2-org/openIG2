@@ -361,9 +361,7 @@ impl App {
             }
         }
         match (button, state) {
-            // Ours (ADR 0075): under the modern panels the left button's hidden hot-spots are off; the right one still
-            // turns the hull.
-            (MouseButton::Left, _) if self.design_modern_up() => {}
+            // Under the modern panels (ADR 0075) a press off them reaches only the 3D pod pick (`Design::press`).
             (MouseButton::Left | MouseButton::Right, ElementState::Pressed) if self.overlay == Some(crate::ui::Screen::Design) => {
                 let at = self.virtual_cursor();
                 if button == MouseButton::Left {
@@ -389,8 +387,9 @@ impl App {
                     }
                 }
             }
-            // `Research_Main` (exe 0x523c10) acts on either button's press (re/screens/input.md §7).
-            (MouseButton::Left | MouseButton::Right, ElementState::Pressed) if self.overlay == Some(crate::ui::Screen::Research) && !self.research_modern_up() => self.research_press(button == MouseButton::Left),
+            // `Research_Main` (exe 0x523c10) acts on either button's press (re/screens/input.md §7); off the modern
+            // panels only the models take it (`Research::press_models`).
+            (MouseButton::Left | MouseButton::Right, ElementState::Pressed) if self.overlay == Some(crate::ui::Screen::Research) => self.research_press(button == MouseButton::Left),
             // The buttons for the drags and the faders (`Mouse_Lekerdez`).
             (MouseButton::Left | MouseButton::Right, _) if self.overlay == Some(crate::ui::Screen::Research) => {
                 if let Some(r) = &mut self.research {

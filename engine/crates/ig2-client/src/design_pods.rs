@@ -376,7 +376,8 @@ impl Design {
         if self.add_zoom != 0.0 || self.sub_zoom != 0.0 || self.pods.sub2 != 0.0 {
             return;
         }
-        let free = self.spot(c, mask, self.mouse) == 0;
+        // Under the modern panels (ADR 0075) the console's hot-spots are not drawn: none is under the pointer.
+        let free = self.modern || self.spot(c, mask, self.mouse) == 0;
         let mut best: Option<(usize, f32)> = None;
         for k in 0..n {
             let Some(p) = self.pod_centre(k) else { continue };

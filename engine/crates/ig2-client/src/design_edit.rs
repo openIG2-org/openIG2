@@ -245,9 +245,10 @@ impl Design {
     }
 
     /// Ours (ADR 0075): an act of the modern panels, run through the hot-spots' own code (`Design_Main`, §6.1): a
-    /// row of the list (spot 9), the console buttons (1..=8; 1, 4 and the modifying OK open their popup, which stays
-    /// up until a pick or a close instead of the held button's release), a pod row (0x54: the pod, and its tech list
-    /// while `CanModify`), a pod count's −/+ held (the cells 0x35..=0x52 with the `KezdoIdo` repeat), the name (0x56).
+    /// row of the list pressed (spot 9) and the rows the held pointer moves onto, the console buttons (1..=8; 1, 4 and
+    /// the modifying OK open their popup, which the left button's release picks from or closes), a pod row (0x54:
+    /// the pod, and its tech list while `CanModify`, picked from on the release too), a pod count's −/+ held (the
+    /// cells 0x35..=0x52 with the `KezdoIdo` repeat), the name (0x56).
     pub fn modern_act(&mut self, c: &Ctx, a: crate::design_modern::Act) {
         use crate::design_modern::Act;
         let on = |s: &Self, id: u32| s.sub_zoom == 0.0 && (id != 0x54 || (s.opened && !s.closing)) && s.spot_state(c.state, c.techs, c.rules, id);
@@ -267,10 +268,15 @@ impl Design {
                 self.pointer = m;
                 self.scroll_to_pointer();
             }
+            // Held (`Mouse_Megfogva`): the row follows the pointer, no sound.
+            Act::Follow(m) if on(self, 9) && (1..=self.count()).contains(&m) => {
+                self.retexture |= m != self.pointer;
+                self.pointer = m;
+            }
             Act::Key(up) => self.key(if up { crate::design::Key::Up } else { crate::design::Key::Down }),
             Act::Button(id) if on(self, id) => {
                 self.edit_press(c, id, [320.0, 240.0]);
-                // A one-shot button's hold ends at once; a popup's waits for its pick.
+                // A one-shot button's hold ends at once; a popup's waits for the release.
                 if self.popup.is_none() {
                     self.held = None;
                 }

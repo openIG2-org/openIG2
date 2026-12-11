@@ -726,6 +726,15 @@ impl Research {
         Some(Act::Send(Command::Research { order: ResearchCmd::Auto { switches } }))
     }
 
+    /// Ours (ADR 0071): a press off the modern panels: the console's hot-spots and rows are not drawn, so only the
+    /// tech models take it (`CheckIfTalalmanyokFolottVan` with `Mouse_Bal`, open or closing); the right button's ball
+    /// grip is `Research3DUpdate`'s, from [`Research::buttons`].
+    pub fn press_models(&mut self, at: [f32; 2], models: &[(usize, [f32; 2])], left: bool) {
+        if left {
+            self.pick_model(at, models);
+        }
+    }
+
     /// `CheckIfTalalmanyokFolottVan`'s pick (exe 0x51d2d0): the first model under `at` plays `PlaySoundGlobal(2)` and
     /// is chosen.
     fn pick_model(&mut self, at: [f32; 2], models: &[(usize, [f32; 2])]) {
@@ -2462,6 +2471,23 @@ mod tests {
         assert_eq!(s.model_tip, None);
         s.zoom = 0.5;
         assert_eq!(s.models_under([100.0, 100.0], &models).next(), None);
+    }
+
+    /// Ours (ADR 0071): off the modern panels a left press on a model chooses it and grabs it (the press seen by the
+    /// next drawn frame); a right press or one off the models chooses none.
+    #[test]
+    fn a_modern_press_picks_a_model() {
+        let mut s = screen();
+        s.opened = true;
+        let models = [(4, [100.0, 100.0]), (5, [200.0, 100.0])];
+        let field = s.field;
+        s.press_models([200.0, 110.0], &models, false);
+        s.press_models([300.0, 300.0], &models, true);
+        assert_eq!(s.field, field);
+        s.edge.press = true;
+        s.press_models([195.0, 105.0], &models, true);
+        assert_eq!((s.field, s.near_dir[5], s.model_grip), (5, 1, true));
+        assert_eq!(s.sounds.last(), Some(&SoundId::global(2)));
     }
 
     /// Ours (ADR 0037): a left press on a toggle flips its switch and sends all three; a second press before the

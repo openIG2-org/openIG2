@@ -403,6 +403,7 @@ impl App {
     /// A press on the research screen (`left`: `Mouse_Bal`); the right button also grips the ball.
     pub(super) fn research_press(&mut self, left: bool) {
         let at = self.virtual_cursor();
+        let modern = self.research_modern_up();
         let (Some(r), Some(m)) = (&mut self.research, &self.research_models) else { return };
         if left {
             r.held = true;
@@ -410,6 +411,10 @@ impl App {
         r.buttons |= if left { 1 } else { 2 };
         // `Mouse_Bal`: the left button held, whichever went down.
         let bal = left || self.mouse_held & 1 != 0;
+        if modern {
+            r.press_models(at, &m.centres, bal);
+            return;
+        }
         for a in r.press(&self.world.game.state, self.tables, &m.mask, at, &m.centres, bal) {
             let crate::research::Act::Send(c) = a;
             self.world.send(c);
