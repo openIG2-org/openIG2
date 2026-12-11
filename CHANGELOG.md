@@ -88,6 +88,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - A visual mod can also give the space battle soft shadows of the ships on each other and on the planet, and light the hulls from explosions and flying shots.
 - For mod makers: a "Your first mod" guide, mod metadata (version, dependencies, conflicts), and `openIG2-check` to check and package a mod.
 - For mod makers: the index entry `openIG2-check --package` writes now passes the mod index's check as it is (a look-only mod's `kind`, no empty `depends` or `conflicts`).
+- The "openIG2 Remaster: look" mod (0.1.2, on the Mods page) now switches on the richer starmap (more stars, finer nebulae, star rays, night sides, fleet trails) and the battle's ship shadows and blast light; it needs this version or newer.
 
 ### Install, updates and platforms
 - The game finds GOG and Steam installs by itself, checks them, and accepts a game folder dropped onto its window when it finds none.

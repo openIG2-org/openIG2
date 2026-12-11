@@ -85,7 +85,7 @@ The plan and its rules: ADR 0088. Each part is engine work that does nothing unt
 - [x] **Shadows between the battle's ships, light from blasts and shots on the hulls** (564, parts 2 and 3).
 - [x] **A richer starmap** (565): a mod's `visuals.toml` `[starmap]` keys `star_layers`, `cloud_layers`, `star_rays`, `night_side`, `cloud_shadows`, `engine_trails` (ADR 0088 §12).
 - [x] **A detailed starmap background** (565): `[starmap]` keys `sky_detail` (finer wisps, filaments and dust over the sky's nebulae) and `cloud_detail` (soft structure inside each galaxy cloud and fog clump) (ADR 0088 §13).
-- [ ] **Switch the richer starmap on in the `remaster-look` mod** (565, including `sky_detail` and `cloud_detail`): its update waits for a game release that reads the new keys.
+- [x] **Switch the richer starmap on in the `remaster-look` mod** (565, including `sky_detail` and `cloud_detail`): remaster-look 0.1.2, for openIG2 0.7.418 and newer.
 - [x] **Effects as data, drawn on the graphics card** (566): a mod's `effects.toml` (ADR 0088 §10): emitters per moment (blast, hit, shield, smoke, engine, shot), the mod's own pictures.
 - [x] **Texture pack tool** (567): `openIG2 --make-pack` makes a sharper texture pack from your own install (a learned upscaler on the graphics card for scene textures, an edge-keeping one for interface art); normal maps when a renderer reads them.
 - [x] **Sprite animations as smooth effects** (568): `effects.toml` moments `explosion` (the space battle's fire balls) and `flash` (the ground war's hit and blast flashes) swap the frame-by-frame sprite for the mod's emitters or a smooth `sheet` of the original's own cells; `[pictures]` `cells` for animated sheets (ADR 0088 §14).
