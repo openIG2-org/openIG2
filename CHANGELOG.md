@@ -32,6 +32,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - A mod's added ship hull now shows its 3D model in the ship designer (with the right parts to fit), and its research entry shows the original hull's ship in your race's look instead of another race's ship (#115).
 - New option "New colonies' auto-build" (Game tab): choose which auto-build mode every planet you take over starts with (colonised, conquered, won by diplomacy or in battle, or rebelled to you), instead of always Civilian; it works in multiplayer too (#136).
 - New option "Alliance victory" (Game tab, and a row in the multiplayer room): outside a campaign, you win when every other living empire is your ally, instead of having to fight your allies to end the game.
+- New option "Restored cut-scenes" (Game tab): five campaign videos that ship with the original game but never play (the wormhole opening, the vanishing fleet in the triangle, the food shipments, the captured Solarian ship, the defenders lured away) now play at their moments in the story.
 - Hired mercenaries, the campaign's story fleets and the travelling merchant's special ship offers now bring their real designs (a heavy battleship is no longer a lone destroyer) (#116).
 
 ### Multiplayer

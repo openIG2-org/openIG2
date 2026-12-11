@@ -878,7 +878,7 @@ impl<'r> World<'r> {
         // The events of turns run outside this pump (a drop, a kick, a save catch the peer up) count too.
         self.game.post_local_messages(&events);
         self.record_log(&events);
-        self.videos.extend(events.iter().filter_map(crate::video::Request::of));
+        self.videos.extend(events.iter().filter_map(crate::video::Request::with_restored));
         // Ours (ADR 0026): with the room's option a defeated machine stays in the session and watches.
         if self.game.spectators && events.iter().any(|e| matches!(e, GameEvent::GameOver(ig2_sim::game::GameOver::Lost))) {
             self.game.local.spectating = true;
@@ -1277,7 +1277,7 @@ impl<'r> World<'r> {
         // The same delivery as `ig2_net::replay::deliver`, which plays a replay back.
         let events = self.game.take_events();
         self.record_log(&events);
-        self.videos.extend(events.iter().filter_map(crate::video::Request::of));
+        self.videos.extend(events.iter().filter_map(crate::video::Request::with_restored));
         self.story_ui.extend(events.iter().filter_map(StoryUi::of));
         self.take_notices(&events);
         for c in events.iter().filter_map(Command::from_event) {

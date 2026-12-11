@@ -18,7 +18,8 @@ High profile at 25 fps (CABAC, B-frames, 8×8 transform, implicit weighted bi-pr
 
 Some clips' sound track ends before the picture (`arriving.mp4`: 11.5 s of sound, 13.0 s of picture).
 `ig2_formats::mp4` demuxes them (sample tables, `avcC`, `esds`). Unreferenced by name: `tutorial.mp4`,
-`wormhole.mp4`, `misc/{kereskedo,pirate,worm}_{loop,wait}.mp4` (probably reached through message data, §5.3).
+`wormhole.mp4`, `misc/{kereskedo,pirate,worm}_{loop,wait}.mp4` (probably reached through message data, §5.3). Never
+played although `s_anims.txt` names them: §5.5.
 
 ## 2. API (exe)
 
@@ -175,6 +176,35 @@ both ways from the exe's floats 0x9148cc/0x9148d0 (the ELF's initial values -0.0
 ### 5.4 Open
 - Which music follows `title.bik`; re-layout on a window resize during a video (none found).
 
+### 5.5 The cut-scenes no code plays
+
+Every `_s(6, imm)` call of the ELF `ig2` (`st_ShowAnim`'s callers, §5) reaches only the keys 191, 1241, 1282, 1292,
+1312, 1374, 1511, 1514, 1518, 1519, 1651, 1661, 1901, 1902, 1991, 2312, 3094, 4021, 5328, 5691, 8011, 8012, 8061,
+8227, 8228, 8245, 8301, 8370, 8541, 8561, 8566, 8571, 8572, 8574, 8581, 8582, 8583; the other names play by their
+literal file name (intros, endings, `misc/*`, story 863's `AnimFile`). So five clips of the top level never play:
+`wormhole.mp4` (no key, no reference), `landing.mp4` (keys 1674, 8110), `disappear.mp4` (8150), `vonosugar.mp4` (8599)
+and `atvez40.mp4` (8621). `arriving.mp4` plays only through 5691 (storyline 560's `C(5603)`, `campaign/line.md`):
+its keys 5690, 6431, 6432 belong to stories 569 and 643, which the script doesn't have, and story 809 (the
+unidentified ship it introduces) is started only by 560. `s_anims.txt`'s key is a message id (its comments say
+"uzenet elott/utan", before/after the message): 1674 = message 1674 "Partial success" (IBB, a story the script
+doesn't have), 8110 = "Food cargo delivered to the docks", 8150 = "The disappearance of the fleet", 8599 = "We
+captured a Solarian ship" (comment "UZENET ELOTT"), 8621 = story 862's "Thank you for your help" (comment "Uzenet
+elott").
+
+Ours, the enhanced option "Restored cut-scenes" (ADR 0095; off = the exe): the client plays them at these moments,
+from the sim's story events only (no sim state, no draw; the window drops them when the option is off):
+
+| clip (key) | before | story |
+|---|---|---|
+| `wormhole.mp4` (by name) | the story wormhole opens (`StoryEvent::Wormhole`: Special 0x11, `AddWormhole`) | 902, 239 (`campaign.md`, `campaign/brnd.md`) |
+| `landing.mp4` (8110) | message 8112 "Possibility to continue shipping" (the 12th monthly food delivery; message 8110 itself is never sent) | 850 (`campaign/elem.md`) |
+| `disappear.mp4` (8150) | messages 8151 and 8152 (a fleet of the human's vanished in the triangle; 8150 is never sent) | 815 |
+| `vonosugar.mp4` (8599) | message 8599 | 710, 720 (`campaign/line.md`) |
+| `atvez40.mp4` (8621) | message 8621 | 862 |
+
+`arriving.mp4` gets no new moment (no other story brings story 809's ship) and `tutorial.mp4` and the message loop
+clips stay out (no story moment). Port: `video::restored` + `Request::Restored`; test `restored_cut_scenes`.
+
 ## 6. Client status
 
 `ig2-client::video`: `ig2_formats::mp4` + `video::decode` (OpenH264, Symphonia AAC, ADR 0013), §3's shader arithmetic
@@ -183,7 +213,7 @@ video slot after the lead-in and `Clip::sound_wait` (§4; test `sound_starts_as_
 placement, skip (the skipping release also reaches the game), the interlace uv, the credits text via
 the same GDI calls on Windows (an outline stand-in elsewhere). Callers wired: title, credits, story videos,
 endings, message head clips (`video::message::HeadClip`, waiting for `MessagesScreen::text_up`), the campaign
-intro. Missing: the console's `anim` (no cheat console). OpenH264 is vendored (`engine/vendor/README.md`) with
+intro, and the option "Restored cut-scenes" (§5.5, ADR 0095: `video::restored`). Missing: the console's `anim` (no cheat console). OpenH264 is vendored (`engine/vendor/README.md`) with
 the High-profile CAVLC level fix (`level_prefix` 16, which `credits.mp4`'s first IDR uses); test `credits_first_gop`.
 Captures: `tools/trace/run_video.py` (`video.js`: the title
 with `SDL_GetTicks` driven by the frame limiter, grabs at video times; `--open NAME [--at X,Y] [--once]` plays a clip

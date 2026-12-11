@@ -91,6 +91,8 @@ return to the starmap, see the whole map and chat, without giving orders, until 
 also join the running game with Join under a new name to watch it.
 Its "Alliance victory" row (off, as in the original; or allies win together, ADR 0094) lets the game end in a win for every
 human whose living allies are all that is left.
+Its "Restored cut-scenes" row (off, as in the original; or on, ADR 0095) plays five story videos the original ships but
+never shows, at their story moments.
 Its "Computer empires" row (classic, as in the original; or enhanced, ADR 0045) sets how the computer empires run
 their economy and research for the whole game.
 Each computer slot shows its level after "Computer": easy (the default, as in the original), normal or hard. The
@@ -226,6 +228,7 @@ Shift and Alt can't be changed; typing names and chat always uses the real keys.
 | Campaign story (`StoryFixes`) | Classic by default: a new campaign's story plays as in the original. Enhanced (ADR 0052): the original's story slips are fixed; so far the siege episode's five enemy fleets start at the planet they besiege instead of the galaxy's corner. The game keeps the choice it started with (saved with it) |
 | New colonies' auto-build (`NewColonyAutoBuild`) | Classic by default: every planet you take over starts with auto-build mode Civilian, as in the original. Or pick any mode of the colony menu (None, Production, Technological, Military, Ship production, Tank production, Spy centres, Trade): colonised planets and those won by conquest, diplomacy, battles or rebellion start with it (a mode your race's menu lacks gives Civilian); computer empires are unchanged; works in multiplayer (ADR 0093) |
 | Alliance victory (`AllianceVictory`) | Classic by default: outside a campaign only the last empire standing wins, as in the original. Enhanced: you win when your empire lives and every other living empire is your ally (relation level 5); a generated galaxy's multiplayer room has the same choice ("Alliance victory": off, or allies win together). The campaign is unchanged (ADR 0094) |
+| Restored cut-scenes (`RestoredCutScenes`) | Classic by default: the five story videos the original ships but never plays stay unseen. Enhanced: they play at their moments (the wormhole opening, the food shipments' landing, the vanishing fleet in the triangle, the captured Solarian ship, the defenders lured away); client side only, saves and multiplayer unchanged (ADR 0095) |
 | Voice volume (`VoiceVolume`) | Under "Sound": Same as sound (default, the original: speech follows the sound slider) or 0–100 %: the advisors', messages', start and aliens' speech at their own volume, the sound slider then sets the effects only (ADR 0058) |
 | Extra game speeds (`ExtraSpeeds`) | Off by default: in single player the fastest speed's key (3) or top-bar button pressed again while it runs makes the game go twice, then four times faster ("x2"/"x4" by the button); any other speed or a slow-down (an enemy near, a message) ends it, a space battle runs at its usual speed (ADR 0058). Multiplayer keeps the room's speeds |
 

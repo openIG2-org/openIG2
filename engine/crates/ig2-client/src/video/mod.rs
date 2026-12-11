@@ -44,6 +44,9 @@ pub enum Request {
     Won,
     /// `MEGNYERES(false)`: story 863's end (it played its own videos): none.
     Ended,
+    /// Ours (ADR 0095): a cut-scene the exe never plays, at its story moment ([`restored`]); the window plays it only
+    /// with the "Restored cut-scenes" option.
+    Restored(Box<Request>),
 }
 
 impl Request {
@@ -77,12 +80,36 @@ impl Request {
             Self::Won if campaign => two(pick(&videos.win), "misc/end_campaign_win.bik"),
             Self::Won => two(Some("misc/altalanos_megnyeres.bik".into()), "misc/end_victory.bik"),
             Self::Ended => Vec::new(),
+            Self::Restored(r) => r.names(anims, videos, race, campaign),
         }
     }
 
     /// `MEGHALAS` / `MEGNYERES`: the game ends (`ExitToMainScreen`, `AktKepKell = 0xF`) once its videos end.
     pub fn ends_game(&self) -> bool {
         matches!(self, Self::Lost | Self::Won | Self::Ended)
+    }
+
+    /// The exe's request for `e`, or ours (ADR 0095) wrapped in [`Request::Restored`].
+    pub fn with_restored(e: &ig2_sim::game::GameEvent) -> Option<Self> {
+        Self::of(e).or_else(|| restored(e).map(|r| Self::Restored(Box::new(r))))
+    }
+}
+
+/// Ours (ADR 0095, re/screens/video.md §5.5): the clips `s_anims.txt` names but no code plays, before the story
+/// moment each belongs to (its key is the message id, or the nearest message of the same story), and
+/// `wormhole.mp4` when a story opens its wormhole.
+pub fn restored(e: &ig2_sim::game::GameEvent) -> Option<Request> {
+    use ig2_sim::game::GameEvent;
+    use ig2_sim::story::StoryEvent;
+    match e {
+        GameEvent::Story(StoryEvent::Wormhole { .. }) => Some(Request::File("wormhole.bik".into())),
+        GameEvent::Story(StoryEvent::NewMessage { id, .. }) => Some(Request::Anim(match id {
+            8112 => 8110,
+            8151 | 8152 => 8150,
+            8599 | 8621 => *id,
+            _ => return None,
+        })),
+        _ => None,
     }
 }
 
@@ -257,6 +284,38 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 0095: the story moments queue the never-played clips as `Restored` (the window drops them unless the
+    /// option is on), never as the exe's own requests; other messages queue nothing.
+    #[test]
+    fn restored_cut_scenes() {
+        use ig2_sim::game::GameEvent;
+        use ig2_sim::story::StoryEvent;
+        let msg = |id| GameEvent::Story(StoryEvent::NewMessage { id, arg: 0 });
+        let cases = [
+            (GameEvent::Story(StoryEvent::Wormhole { x1: 1, y1: 2, x2: 3, y2: 4 }), "wormhole"),
+            (msg(8112), "landing"),
+            (msg(8151), "disappear"),
+            (msg(8152), "disappear"),
+            (msg(8599), "vonosugar"),
+            (msg(8621), "atvez40"),
+        ];
+        for (e, _) in &cases {
+            assert_eq!(Request::of(e), None, "classic plays nothing at {e:?}");
+            assert!(matches!(Request::with_restored(e), Some(Request::Restored(_))), "{e:?}");
+        }
+        for id in [8110, 8150, 8620, 5691] {
+            assert_eq!(Request::with_restored(&msg(id)), None, "message {id}");
+        }
+        let Some(Ok(install)) = ig2_formats::Install::from_env(ig2_formats::text::Lang::En) else { return };
+        let rules = ig2_rules::Rules::from_install(&install).unwrap();
+        let anims = anim_names(&install);
+        for (e, clip) in &cases {
+            let names = Request::with_restored(e).unwrap().names(&anims, &rules.videos, 1, true);
+            assert_eq!(names.iter().map(|n| mp4_path(n)).collect::<Vec<_>>(), [format!("anim/mpeg4/{clip}.mp4")], "{e:?}");
+            assert!(install.resolve(&mp4_path(&names[0])).is_some(), "{clip}");
+        }
+    }
 
     /// The sim's requests resolve to files of the install: every story video of `s_anims.txt`, the endings.
     #[test]

@@ -97,3 +97,4 @@ code. Status is shown where the file states one.
 - [0092](0092-modder-tools.md): modder tools: `openIG2-check --new-mod` and the Mods page's New mod make a valid mod skeleton; `--mod-dev` reloads a folder mod's textures, sounds, texts and look files while the game runs; a story console is planned (accepted)
 - [0093](0093-new-colony-autobuild.md): the auto-build mode a player's new and conquered colonies start with, a Game tab row sent to the game as an order (accepted)
 - [0094](0094-alliance-victory.md): an alliance victory outside the campaign: an empire with only allies left alive wins in skirmish, scenario and multiplayer games (accepted)
+- [0095](0095-restored-cut-scenes.md): the campaign cut-scenes the original ships but never plays, at their story moments, an opt-in Remake row (accepted)

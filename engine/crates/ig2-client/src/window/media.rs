@@ -171,7 +171,10 @@ impl App {
     /// A game end (`MEGHALAS`, `MEGNYERES`) plays its videos (none for a race of 9+ or `MEGNYERES(false)`), then
     /// leaves for the main menu (re/rules/game-end.md §2).
     pub(super) fn take_video_requests(&mut self) {
-        let reqs = std::mem::take(&mut self.world.videos);
+        let mut reqs = std::mem::take(&mut self.world.videos);
+        // Ours (ADR 0095): the restored cut-scenes only with their option.
+        let restored = self.settings.int(crate::display::RESTORED_CUT_SCENES) == Some(1);
+        reqs.retain(|r| restored || !matches!(r, crate::video::Request::Restored(_)));
         // A headless script run has no screen to play them on.
         if reqs.is_empty() || self.headless.is_some() {
             return;
