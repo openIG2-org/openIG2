@@ -62,7 +62,7 @@ at the next cleanup.
 - [x] **Multiplayer: join a running game as a spectator** (issue #37; ADR 0026).
 
 ### Player-visible deviations
-- [ ] The rows under "Open: player-visible" in `re/deviations.md`.
+- [x] The rows under "Open: player-visible" in `re/deviations.md`.
 
 ## Maintainer decisions
 - [x] The "Proposed" rows of `docs/ENHANCEMENTS.md`: accept or reject each (2026-11-01: all four accepted); an ADR and a task line here per
