@@ -35,7 +35,8 @@ pub struct DiplomacyScene {
     /// The background picture (`Kepek[0x34]`, `_ESIG_U2.BMP`).
     background: Option<TexId>,
     /// The leaders' videos by race: one texture per frame.
-    anims: HashMap<u8, Vec<TexId>>,
+    /// Each leader video's textures and frame rate.
+    anims: HashMap<u8, (Vec<TexId>, f32)>,
     target: Option<Target>,
     /// The cages' start orientations (`Diplomacy3DInit`: 3 × `rand() % 314 / 20`, cosmetic).
     spin0: [[f32; 3]; HEADS],
@@ -129,13 +130,13 @@ impl DiplomacyScene {
     }
 
     /// The leader's video of `race` (`anim/fejek/` + `KemFejNevek[race]`, `formats/ani.md`), decoded once.
-    fn anim(&mut self, r: &mut Renderer, install: &Install, rules: &ig2_rules::Rules, race: u8) -> &[TexId] {
+    fn anim(&mut self, r: &mut Renderer, install: &Install, rules: &ig2_rules::Rules, race: u8) -> &(Vec<TexId>, f32) {
         self.anims.entry(race).or_insert_with(|| {
-            let Some(name) = rules.diplomacy_screen.head_anims.get(race as usize).filter(|n| n.ends_with(".ani")) else { return Vec::new() };
+            let Some(name) = rules.diplomacy_screen.head_anims.get(race as usize).filter(|n| n.ends_with(".ani")) else { return (Vec::new(), 0.0) };
             let path = format!("anim/fejek/{name}");
-            let Some(frames) = crate::upscale::head_frames(install, &path, false) else {
+            let Some((frames, fps)) = crate::upscale::head_frames(install, &path, false) else {
                 eprintln!("ig2-client: {path}: missing");
-                return Vec::new();
+                return (Vec::new(), 0.0);
             };
             if let Some(dir) = std::env::var_os("IG2_DIP_DUMP") {
                 for (i, f) in frames.iter().enumerate().filter(|(i, _)| i % 25 == 0) {
@@ -144,7 +145,7 @@ impl DiplomacyScene {
             }
             // `PlayAnimVector` (ELF 0x45ea70) uploads the frames as they are; the scan lines are the `VIDEO` material's
             // (re/screens/render.md §3).
-            frames.iter().map(|f| r.add_texture(f)).collect()
+            (frames.iter().map(|f| r.add_texture(f)).collect(), fps)
         })
     }
 
@@ -306,8 +307,8 @@ impl DiplomacyScene {
             let e = v.empire(selected as usize).clamp(0, 18) as usize;
             let race = v.races[e];
             let frame = {
-                let a = self.anim(r, install, rules, race);
-                (!a.is_empty() && (fr >= 60.0 && (modern || scr.turn > 14.0) || scr.closing)).then(|| a[((time * 25.0) as usize) % a.len()])
+                let (a, fps) = self.anim(r, install, rules, race);
+                (!a.is_empty() && (fr >= 60.0 && (modern || scr.turn > 14.0) || scr.closing)).then(|| a[((time * fps) as usize) % a.len()])
             };
             if let (Some(m), Some(tex)) = (self.model(r, install, "kor.xvb", None), frame) {
                 let p0 = Placement::add_to_scene(m.origin, 0.105);

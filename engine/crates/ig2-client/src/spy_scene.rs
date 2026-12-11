@@ -615,6 +615,8 @@ impl Builder {
 /// `ures.ani`; `InitAnim(.., 25 fps)`, `PlayAnimVector` onto the disc's texture), decoded once per spy.
 pub struct HeadVideo {
     frames: Vec<crate::assets::Image>,
+    /// 25 a second, 50 with a pack's in-between frames.
+    fps: f32,
     shown: Option<usize>,
 }
 
@@ -624,16 +626,16 @@ impl HeadVideo {
         let name = format!("anim/fejek/{file}");
         // An opaque texture: pixels no frame wrote yet are black. `PlayAnimVector` (ELF 0x45ea70) uploads the frames as
         // they are; the stripes are the `VIDEO` material's (re/screens/render.md §3).
-        let frames = crate::upscale::head_frames(install, &name, true).unwrap_or_default();
-        Self { frames, shown: None }
+        let (frames, fps) = crate::upscale::head_frames(install, &name, true).unwrap_or_default();
+        Self { frames, fps, shown: None }
     }
 
-    /// Put the frame for `seconds` into `tex` (25 frames a second, looping).
+    /// Put the frame for `seconds` into `tex` (25 frames a second, or the pack's 50, looping).
     pub fn show(&mut self, r: &mut Renderer, tex: TexId, seconds: f32) {
         if self.frames.is_empty() {
             return;
         }
-        let k = ((seconds.max(0.0) * 25.0) as usize) % self.frames.len();
+        let k = ((seconds.max(0.0) * self.fps) as usize) % self.frames.len();
         if self.shown != Some(k) {
             r.replace_texture(tex, &self.frames[k]);
             self.shown = Some(k);

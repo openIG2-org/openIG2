@@ -137,7 +137,8 @@ pub fn anim_names(install: &ig2_formats::Install) -> ig2_formats::strings::Keyed
 const AHEAD: usize = 4;
 
 pub struct Player {
-    clip: Arc<Clip>,
+    /// The install's clip, whose sound plays.
+    sound: Arc<Clip>,
     /// The install's frame size: a pack's sharper video (ADR 0089 §4) draws in the original's place.
     size: (u32, u32),
     /// The stream's frame rate (`ctx+0x38`: the track's timescale over its first sample's duration, 25).
@@ -158,6 +159,9 @@ impl Player {
     pub fn open(install: &ig2_formats::Install, path: &str, looping: bool) -> Result<Self, String> {
         let data = install.read(path).map_err(|e| format!("{path}: {e}"))?;
         let mut clip = Arc::new(Clip::new(data).map_err(|e| format!("{path}: {e}"))?);
+        // The sound and its start from the install's file: a pack's copies its sound, and its in-between frames
+        // (`--smooth`) would count twice in `Clip::sound_wait`.
+        let sound = clip.clone();
         let size = clip.size();
         let pack = format!("{}{path}", crate::upscale::PACK_DIR);
         if let Some(c) = (!install.mods().is_empty()).then(|| install.read(&pack).ok()).flatten() {
@@ -191,7 +195,7 @@ impl Player {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Self { clip, size, fps, rx, next: 0, waiting: None, start_ms: None, ended: false })
+        Ok(Self { sound, size, fps, rx, next: 0, waiting: None, start_ms: None, ended: false })
     }
 
     /// The install's frame size (where the picture goes; a pack's frames are larger).
@@ -201,7 +205,7 @@ impl Player {
 
     /// The sound as a mixer stream at `rate` (`None` for the silent clips).
     pub fn sound(&self, rate: u32) -> Option<decode::Sound> {
-        decode::Sound::new(self.clip.clone(), rate)
+        decode::Sound::new(self.sound.clone(), rate)
     }
 
     /// `videoentity::render` exe 0x70f9e0: the frame due at `now_ms`, `(int)((float)elapsed / (1000.0f / fps))`
@@ -358,7 +362,7 @@ mod tests {
     fn frames_follow_the_clock() {
         let Some(Ok(install)) = ig2_formats::Install::from_env(ig2_formats::text::Lang::En) else { return };
         let mut p = Player::open(&install, "anim/mpeg4/misc/end_x.mp4", false).unwrap();
-        let n = p.clip.video().samples.len();
+        let n = p.sound.video().samples.len();
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(p.update(1000).is_some()); // frame 0 at t 0
         assert!(p.update(1039).is_none());

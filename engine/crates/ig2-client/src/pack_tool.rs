@@ -2,7 +2,8 @@
 //! §5–6, row 567). Every install texture the client draws, upscaled, as `mods/<name>/hires/<game path>.png`; the pack
 //! derives from the game's files, so it is never shared (the mod index carries none). ADR 0089 makes it the HD pack:
 //! stages (`--only`), the quality model (Real-ESRGAN x4plus), the fidelity lock, seamless wrapped textures, the
-//! videos re-encoded at ×2, the talking heads at ×4 and the scene textures' normal maps.
+//! videos re-encoded at ×2, the talking heads at ×4 (both with RIFE's in-between frames on `--smooth`) and the scene
+//! textures' normal maps.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,8 +17,8 @@ use ig2_formats::Install;
 
 use crate::assets::Image;
 use crate::font_sdf;
-use crate::learned::{self, rrdb, Gpu, Model, Upscaler};
-use crate::upscale::{self, head_file, PACK_DIR};
+use crate::learned::{self, rife, rrdb, Gpu, Model, Upscaler};
+use crate::upscale::{self, head_file, mid_file, PACK_DIR};
 use crate::video::decode::{Clip, Frames};
 
 /// The pack's folder name under the mods folder.
@@ -27,7 +28,10 @@ pub const NAME: &str = "texture-pack";
 const SKIP: &[&str] = &["dataraw/screen/charset_bmp.pvr"];
 
 const USAGE: &str = "usage: --make-pack [--out <mod folder>] [--only pictures|videos|heads|font|maps] [--factor 2|4] \
-                     [--prefix <game path prefix>] [--force] [--fast] [--filters-only]";
+                     [--prefix <game path prefix>] [--force] [--fast] [--filters-only] [--smooth]";
+
+/// The frame between two RGBA frames of one size (`--smooth`: RIFE, ADR 0089 §4).
+pub type Between<'a> = &'a dyn Fn(&[u8], &[u8], usize, usize) -> Vec<u8>;
 
 /// The pack's parts (ADR 0089 §1), each made alone by `--only`, and whether this version makes it (rows 571–573
 /// add the others).
@@ -63,10 +67,12 @@ struct Args {
     fast: bool,
     /// Leave the learned models out: every picture through ADR 0054 §3's filters.
     filters_only: bool,
+    /// In-between frames for the videos and heads.
+    smooth: bool,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args { out: None, factor: None, only: None, prefix: String::new(), force: false, fast: false, filters_only: false };
+    let mut a = Args { out: None, factor: None, only: None, prefix: String::new(), force: false, fast: false, filters_only: false, smooth: false };
     let mut it = args.iter();
     while let Some(k) = it.next() {
         let mut val = || it.next().cloned().ok_or_else(|| format!("{k}: a value\n{USAGE}"));
@@ -81,6 +87,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--force" => a.force = true,
             "--fast" => a.fast = true,
             "--filters-only" => a.filters_only = true,
+            "--smooth" => a.smooth = true,
             _ => return Err(format!("{k}: unknown\n{USAGE}")),
         }
     }
@@ -380,15 +387,21 @@ fn size_of(p: &Path) -> u64 {
     std::fs::metadata(p).map_or(0, |m| m.len())
 }
 
-/// The videos stage (ADR 0089 §4): every video's frames at `f` as `hires/<game path>.mp4`; returns (written, kept,
-/// failed).
-pub fn make_videos(install: &Install, out: &Path, f: u8, prefix: &str, force: bool, model: Option<&dyn Upscaler>) -> Result<(usize, usize, usize), String> {
+/// The videos stage (ADR 0089 §4): every video's frames at `f` as `hires/<game path>.mp4`, with in-between frames
+/// when `smooth` (a video made without them counts as not made then); returns (written, kept, failed).
+pub fn make_videos(install: &Install, out: &Path, f: u8, prefix: &str, force: bool, model: Option<&dyn Upscaler>, smooth: Option<Between>) -> Result<(usize, usize, usize), String> {
     prepare(out)?;
     let file = |p: &str| out.join(PACK_DIR).join(p);
-    let (list, made): (Vec<&str>, Vec<&str>) = videos(install, prefix).into_iter().partition(|p| force || !file(p).is_file());
-    // The bit rate grows with the area (`encode_video`).
+    let frames = |b: Vec<u8>| mp4::parse(&b).ok().and_then(|m| m.video).map_or(0, |v| v.samples.len());
+    let made_as_asked = |p: &str| match smooth {
+        None => file(p).is_file(),
+        Some(_) => std::fs::read(file(p)).is_ok_and(|b| install.read_raw(p).is_ok_and(|o| frames(b) == 2 * frames(o))),
+    };
+    let (list, made): (Vec<&str>, Vec<&str>) = videos(install, prefix).into_iter().partition(|p| force || !made_as_asked(p));
+    // The bit rate grows with the area and the frame count (`encode_video`).
     let size = |p: &str| install.read_raw(p).map_or(0, |b| b.len() as u64);
-    check_space(out, (list.iter().map(|p| size(p)).sum::<u64>() as f64 * (f as f64 * f as f64) * BITRATE) as u64)?;
+    let more = if smooth.is_some() { 2.0 } else { 1.0 };
+    check_space(out, (list.iter().map(|p| size(p)).sum::<u64>() as f64 * (f as f64 * f as f64) * BITRATE * more) as u64)?;
     let (mut written, mut failed) = (0, 0);
     for (i, path) in list.iter().enumerate() {
         let started = std::time::Instant::now();
@@ -396,7 +409,7 @@ pub fn make_videos(install: &Install, out: &Path, f: u8, prefix: &str, force: bo
             .read(path)
             .map_err(|e| e.to_string())
             .and_then(Clip::new)
-            .and_then(|clip| encode_video(Arc::new(clip), f, model))
+            .and_then(|clip| encode_video(Arc::new(clip), f, model, smooth))
             .and_then(|(bytes, frames)| write_whole(&file(path), |p| std::fs::write(p, &bytes).map_err(|e| e.to_string())).map(|()| frames));
         match result {
             Ok(frames) => {
@@ -512,26 +525,44 @@ fn durations(t: &Track) -> Vec<u32> {
 
 /// `clip` at `f` (ADR 0089 §4): every frame upscaled and held to its colours, encoded H.264 at the original's bit rate
 /// times the area times [`BITRATE`]; the same frame count and timing, the sound's samples copied, both laid out in the original's
-/// interleave (the sound's start depends on it). Returns the file and its frame count.
-fn encode_video(clip: Arc<Clip>, f: u8, model: Option<&dyn Upscaler>) -> Result<(Vec<u8>, usize), String> {
+/// interleave (the sound's start depends on it). With `smooth` each frame is followed by the frame between it and the
+/// next (the last by itself): the timescale doubles, each frame's duration is split in two and its in-between frame
+/// takes its place in the file right after it, so the original frames keep their times. Returns the file and its
+/// frame count.
+fn encode_video(clip: Arc<Clip>, f: u8, model: Option<&dyn Upscaler>, smooth: Option<Between>) -> Result<(Vec<u8>, usize), String> {
     let src = clip.video();
     let (w, h) = (clip.size().0 as usize * f as usize, clip.size().1 as usize * f as usize);
     let n = src.samples.len();
+    let k = if smooth.is_some() { 2 } else { 1 };
     let secs = (n as f64 / clip.fps() as f64).max(0.04);
     let bits = src.samples.iter().map(|s| s.size as f64 * 8.0).sum::<f64>();
-    let bps = (bits / secs * (f as f64 * f as f64) * BITRATE).clamp(200e3, 100e6) as u32;
-    let mut enc = H264::new(clip.fps(), bps)?;
+    let bps = (bits / secs * (f as f64 * f as f64) * BITRATE * k as f64).clamp(200e3, 100e6) as u32;
+    let mut enc = H264::new(clip.fps() * k as f32, bps)?;
     let mut frames = Frames::new(clip.clone())?;
-    let mut coded: Vec<(Vec<u8>, bool)> = Vec::with_capacity(n);
+    let mut coded: Vec<(Vec<u8>, bool)> = Vec::with_capacity(n * k);
+    // One frame behind: a frame is written once the next one is known.
+    let mut last: Option<Vec<u8>> = None;
     while let Some(img) = frames.next_frame() {
-        coded.push(enc.frame(&video_frame(&img, f, model), w, h)?);
+        let cur = video_frame(&img, f, model);
+        if let Some(prev) = last.replace(cur) {
+            coded.push(enc.frame(&prev, w, h)?);
+            if let Some(between) = smooth {
+                coded.push(enc.frame(&between(&prev, last.as_ref().unwrap(), w, h), w, h)?);
+            }
+        }
     }
-    if coded.len() != n {
-        return Err(format!("{} of {n} frames decoded", coded.len()));
+    if let Some(prev) = last {
+        for _ in 0..k {
+            coded.push(enc.frame(&prev, w, h)?);
+        }
+    }
+    if coded.len() != n * k {
+        return Err(format!("{} of {n} frames decoded", coded.len() / k));
     }
     let codec = Codec::Avc { width: w as u16, height: h as u16, nal_length_size: 4, sps: enc.sps, pps: enc.pps };
-    let samples = coded.iter().zip(src.samples.iter().zip(durations(src))).map(|((data, sync), (s, duration))| SampleOut { data, duration, sync: *sync, order: s.offset });
-    let video = TrackOut { timescale: src.timescale, codec, samples: samples.collect() };
+    let timing = src.samples.iter().zip(durations(src)).flat_map(|(s, d)| std::iter::repeat_n((s.offset, d), k));
+    let samples = coded.iter().zip(timing).map(|((data, sync), (order, duration))| SampleOut { data, duration, sync: *sync, order });
+    let video = TrackOut { timescale: src.timescale * k as u32, codec, samples: samples.collect() };
     let audio = match &clip.mp4.audio {
         Some(a) => {
             let samples = a.samples.iter().zip(durations(a)).map(|(s, duration)| Ok(SampleOut { data: a.data(&clip.data, s)?, duration, sync: true, order: s.offset }));
@@ -539,7 +570,7 @@ fn encode_video(clip: Arc<Clip>, f: u8, model: Option<&dyn Upscaler>) -> Result<
         }
         None => None,
     };
-    Ok((mp4::write(&video, audio.as_ref()).map_err(|e| e.to_string())?, n))
+    Ok((mp4::write(&video, audio.as_ref()).map_err(|e| e.to_string())?, n * k))
 }
 
 /// The install's talking heads under `prefix`, sorted.
@@ -549,9 +580,11 @@ fn heads<'a>(install: &'a Install, prefix: &str) -> Vec<&'a str> {
     v
 }
 
-/// The heads stage (ADR 0089 §4): every frame of every talking head ×4, held to its colours, as [`head_file`]s; a
-/// head counts as made once its last frame is there. Returns (written, kept, failed).
-pub fn make_heads(install: &Install, out: &Path, prefix: &str, force: bool, model: Option<&dyn Upscaler>) -> Result<(usize, usize, usize), String> {
+/// The heads stage (ADR 0089 §4): every frame of every talking head ×4, held to its colours, as [`head_file`]s, and
+/// with `smooth` the frame between each and the next (the last and the first: the heads loop) as [`mid_file`]s; a
+/// head counts as made once its last frame (in-between frame) is there, and frames already made are read back.
+/// Returns (written, kept, failed).
+pub fn make_heads(install: &Install, out: &Path, prefix: &str, force: bool, model: Option<&dyn Upscaler>, smooth: Option<Between>) -> Result<(usize, usize, usize), String> {
     prepare(out)?;
     let decoded = |p: &str| {
         let b = install.read(p).map_err(|e| e.to_string())?;
@@ -559,16 +592,34 @@ pub fn make_heads(install: &Install, out: &Path, prefix: &str, force: bool, mode
         Ok::<_, String>((ani.width as u32, ani.height as u32, ani.frames().map_err(|e| e.to_string())?))
     };
     let count = |p: &str| install.read(p).ok().and_then(|b| ig2_formats::ani::Ani::parse(&b).ok().map(|a| (a.frame_count as usize, a.width as u64 * a.height as u64)));
+    let last = |p: &str, n: usize| if smooth.is_some() { mid_file(p, n.saturating_sub(1)) } else { head_file(p, n.saturating_sub(1)) };
     let (list, made): (Vec<&str>, Vec<&str>) =
-        heads(install, prefix).into_iter().partition(|p| force || count(p).is_none_or(|(n, _)| !out.join(head_file(p, n.saturating_sub(1))).is_file()));
-    check_space(out, list.iter().filter_map(|p| count(p)).map(|(n, px)| n as u64 * px * 16 * 2).sum())?;
+        heads(install, prefix).into_iter().partition(|p| force || count(p).is_none_or(|(n, _)| !out.join(last(p, n)).is_file()));
+    let more = if smooth.is_some() { 2 } else { 1 };
+    check_space(out, list.iter().filter_map(|p| count(p)).map(|(n, px)| n as u64 * px * 16 * 2 * more).sum())?;
     let (mut written, mut failed) = (0, 0);
     for path in &list {
         let result = decoded(path).and_then(|(w, h, frames)| {
+            let mut ups = Vec::with_capacity(frames.len());
             for (i, fr) in frames.into_iter().enumerate() {
-                let img = Image { width: w, height: h, rgba: fr.rgba, mips: Vec::new(), hires: None };
-                let (rgba, _) = picture(&img, 4, model, (false, false));
-                write_whole(&out.join(head_file(path, i)), |p| crate::assets::write_png(p, w * 4, h * 4, &rgba))?;
+                let file = out.join(head_file(path, i));
+                let kept = (!force).then(|| std::fs::read(&file).ok()).flatten().and_then(|b| upscale::decode_png(&b).ok()).filter(|hi| (hi.width, hi.height) == (w * 4, h * 4));
+                let rgba = match kept {
+                    Some(hi) => hi.rgba,
+                    None => {
+                        let img = Image { width: w, height: h, rgba: fr.rgba, mips: Vec::new(), hires: None };
+                        let (rgba, _) = picture(&img, 4, model, (false, false));
+                        write_whole(&file, |p| crate::assets::write_png(p, w * 4, h * 4, &rgba))?;
+                        rgba
+                    }
+                };
+                ups.push(rgba);
+            }
+            if let Some(between) = smooth {
+                for i in 0..ups.len() {
+                    let mid = between(&ups[i], &ups[(i + 1) % ups.len()], w as usize * 4, h as usize * 4);
+                    write_whole(&out.join(mid_file(path, i)), |p| crate::assets::write_png(p, w * 4, h * 4, &mid))?;
+                }
             }
             Ok(())
         });
@@ -706,18 +757,29 @@ pub fn main(args: &[String], install: &Install) -> Result<(), String> {
         return Err(format!("--only {s}: not made by this version yet (ADR 0089 §6)"));
     }
     let out = a.out.or_else(|| Mod::folder().map(|d| d.join(NAME))).ok_or("no mods folder; pass --out")?;
+    // The in-between frames' model (ADR 0089 §4): no other way to make them.
+    let rife = match a.smooth {
+        false => None,
+        true => {
+            let path = rife::default_path().ok_or(format!("--smooth: no models/{} beside openIG2", rife::MODEL_FILE))?;
+            Some(rife::Model::load(&path)?)
+        }
+    };
     println!("making an HD pack in {} (a stopped run continues where it left off)", out.display());
     for (stage, _) in STAGES.iter().filter(|s| s.1 && a.only.is_none_or(|o| o == s.0)) {
         println!("{stage}:");
         let (written, kept, failed) = match *stage {
             "videos" => {
                 let gpu = if a.filters_only { None } else { compact_model() };
-                make_videos(install, &out, a.factor.unwrap_or(VIDEO_FACTOR), &a.prefix, a.force, gpu.as_deref())?
+                let f = a.factor.unwrap_or(VIDEO_FACTOR);
+                let between = |x: &[u8], y: &[u8], w: usize, h: usize| rife.as_ref().unwrap().between(x, y, w, h, 1.0 / f as f32);
+                make_videos(install, &out, f, &a.prefix, a.force, gpu.as_deref(), rife.as_ref().map(|_| &between as Between))?
             }
             "font" => make_font(install, &out, a.force)?,
             "heads" => {
                 let gpu = if a.filters_only { None } else { learned_model(a.fast) };
-                make_heads(install, &out, &a.prefix, a.force, gpu.as_deref())?
+                let between = |x: &[u8], y: &[u8], w: usize, h: usize| rife.as_ref().unwrap().between(x, y, w, h, 0.25);
+                make_heads(install, &out, &a.prefix, a.force, gpu.as_deref(), rife.as_ref().map(|_| &between as Between))?
             }
             "maps" => make_maps(install, &out, &a.prefix, a.force)?,
             _ => {
@@ -898,11 +960,8 @@ mod tests {
         assert!(n > 1000, "{n} colours");
     }
 
-    /// A video made for the pack: the same frame count, frame rate and sound (its samples and their place in the file,
-    /// so the sound starts as the original's), twice the size, and each frame held to the original's colours (the lock
-    /// per frame, then H.264's loss).
-    #[test]
-    fn a_video_keeps_frames_timing_sound_and_colours() {
+    /// A short clip: 8 frames of 64 × 48 at 25 fps (timescale 12800), four sound samples between them.
+    fn short_clip() -> (Arc<Clip>, usize, usize, usize) {
         let (w, h, n) = (64usize, 48usize, 8usize);
         let frame = |k: usize| -> Vec<u8> {
             (0..w * h).flat_map(|i| [((i % w * 4 + k * 6) % 256) as u8, (i / w * 5) as u8, ((i % w + i / w) * 2 + 40) as u8, 255]).collect()
@@ -922,7 +981,16 @@ mod tests {
             samples: sound.iter().enumerate().map(|(i, data)| SampleOut { data, duration: 1024, sync: true, order: i as u64 * 20 + 15 }).collect(),
         };
         let src = Arc::new(Clip::new(mp4::write(&video, Some(&audio)).unwrap()).unwrap());
-        let (bytes, frames) = encode_video(src.clone(), 2, None).unwrap();
+        (src, w, h, n)
+    }
+
+    /// A video made for the pack: the same frame count, frame rate and sound (its samples and their place in the file,
+    /// so the sound starts as the original's), twice the size, and each frame held to the original's colours (the lock
+    /// per frame, then H.264's loss).
+    #[test]
+    fn a_video_keeps_frames_timing_sound_and_colours() {
+        let (src, w, h, n) = short_clip();
+        let (bytes, frames) = encode_video(src.clone(), 2, None, None).unwrap();
         assert_eq!(frames, n);
         let hi = Arc::new(Clip::new(bytes).unwrap());
         assert_eq!((hi.size(), hi.fps(), hi.video().samples.len(), hi.sound_wait()), ((128, 96), 25.0, n, src.sound_wait()));
@@ -944,6 +1012,46 @@ mod tests {
         assert!(lo.next_frame().is_none() && up.next_frame().is_none());
     }
 
+    /// `--smooth`: each frame then the frame between it and the next (the last repeated) at twice the frame rate; the
+    /// original frames keep their times and their place before the sound in the file, the length stays, the sound's
+    /// samples are the original's.
+    #[test]
+    fn a_smoothed_video_keeps_its_frames_at_their_times() {
+        let (src, w, h, n) = short_clip();
+        let blend = |a: &[u8], b: &[u8], _: usize, _: usize| a.iter().zip(b).map(|(x, y)| (*x as u16 + *y as u16).div_ceil(2) as u8).collect::<Vec<u8>>();
+        let (bytes, frames) = encode_video(src.clone(), 2, None, Some(&blend)).unwrap();
+        assert_eq!(frames, 2 * n);
+        let hi = Arc::new(Clip::new(bytes).unwrap());
+        let (a, b) = (src.video(), hi.video());
+        assert_eq!((hi.fps(), b.samples.len(), b.timescale), (50.0, 2 * n, 2 * a.timescale));
+        assert_eq!(b.duration as f64 / b.timescale as f64, a.duration as f64 / a.timescale as f64);
+        for (i, s) in a.samples.iter().enumerate() {
+            let (orig, mid) = (&b.samples[2 * i], &b.samples[2 * i + 1]);
+            assert_eq!((orig.dts, mid.dts), (2 * s.dts, 2 * s.dts + 512), "frame {i}");
+        }
+        // The sound's first chunk follows as many original frames as before (in-between frames right after theirs).
+        let first = |c: &Clip| c.mp4.audio.as_ref().unwrap().samples[0].offset;
+        let before = |c: &Clip| c.video().samples.iter().filter(|s| s.offset < first(c)).count();
+        assert_eq!(before(&hi), 2 * before(&src));
+        let (sa, sb) = (src.mp4.audio.as_ref().unwrap(), hi.mp4.audio.as_ref().unwrap());
+        for (s, t) in sa.samples.iter().zip(&sb.samples) {
+            assert_eq!((sa.data(&src.data, s).unwrap(), s.dts), (sb.data(&hi.data, t).unwrap(), t.dts));
+        }
+        let mut lo = Frames::new(src).unwrap();
+        let originals: Vec<Vec<u8>> = (0..n).map(|_| video_frame(&lo.next_frame().unwrap(), 2, None)).collect();
+        let mut up = Frames::new(hi).unwrap();
+        let diff = |x: &[u8], y: &[u8]| x.iter().zip(y).map(|(p, q)| p.abs_diff(*q) as f32).sum::<f32>() / x.len() as f32;
+        for k in 0..2 * n {
+            let got = up.next_frame().unwrap().rgba;
+            let want = match k % 2 {
+                0 => originals[k / 2].clone(),
+                _ => blend(&originals[k / 2], &originals[(k / 2 + 1).min(n - 1)], w * 2, h * 2),
+            };
+            assert!(diff(&got, &want) <= 2.5, "frame {k}: {}", diff(&got, &want));
+        }
+        assert!(up.next_frame().is_none());
+    }
+
     /// The install's shortest video and the empty talking head made into a pack play from it in the client: the video
     /// at twice the size in the original's place, every head frame with its 4× picture; a second run keeps them.
     #[test]
@@ -956,10 +1064,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ig2-make-pack-av-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (video, head) = ("anim/mpeg4/misc/end_x.mp4", "anim/fejek/ures.ani");
-        assert_eq!(make_videos(&install, &dir, 2, video, false, None).unwrap(), (1, 0, 0));
-        assert_eq!(make_videos(&install, &dir, 2, video, false, None).unwrap(), (0, 1, 0));
-        assert_eq!(make_heads(&install, &dir, head, false, None).unwrap(), (1, 0, 0));
-        assert_eq!(make_heads(&install, &dir, head, false, None).unwrap(), (0, 1, 0));
+        assert_eq!(make_videos(&install, &dir, 2, video, false, None, None).unwrap(), (1, 0, 0));
+        assert_eq!(make_videos(&install, &dir, 2, video, false, None, None).unwrap(), (0, 1, 0));
+        assert_eq!(make_heads(&install, &dir, head, false, None, None).unwrap(), (1, 0, 0));
+        assert_eq!(make_heads(&install, &dir, head, false, None, None).unwrap(), (0, 1, 0));
         let modded = Install::open_with_mods(install.root(), Lang::En, vec![Mod { name: NAME.into(), dir: dir.clone() }]).unwrap();
         let (mut plain, mut packed) = (crate::video::Player::open(&install, video, false).unwrap(), crate::video::Player::open(&modded, video, false).unwrap());
         assert_eq!(packed.size(), plain.size());
@@ -971,13 +1079,25 @@ mod tests {
             n += 1;
         }
         assert!(n > 0 && plain.next_blocking().is_none() && packed.next_blocking().is_none());
-        let (a, b) = (upscale::head_frames(&install, head, true).unwrap(), upscale::head_frames(&modded, head, true).unwrap());
+        let ((a, _), (b, _)) = (upscale::head_frames(&install, head, true).unwrap(), upscale::head_frames(&modded, head, true).unwrap());
         assert_eq!(a.len(), b.len());
         for (a, b) in a.iter().zip(&b) {
             assert!(a.hires.is_none() && b.rgba == a.rgba);
             let hi = b.hires.as_deref().unwrap();
             assert_eq!((hi.width, hi.height, hi.upscaled), (a.width * 4, a.height * 4, true));
             assert!(hi.rgba.chunks_exact(4).all(|p| p[3] == 255));
+        }
+        // `--smooth` on a made head: its frames read back, an in-between frame after each; the screens step them at 50.
+        let blend = |a: &[u8], b: &[u8], _: usize, _: usize| a.iter().zip(b).map(|(x, y)| (*x as u16 + *y as u16).div_ceil(2) as u8).collect::<Vec<u8>>();
+        assert_eq!(make_heads(&install, &dir, head, false, None, Some(&blend)).unwrap(), (1, 0, 0));
+        assert_eq!(make_heads(&install, &dir, head, false, None, Some(&blend)).unwrap(), (0, 1, 0));
+        let modded = Install::open_with_mods(install.root(), Lang::En, vec![Mod { name: NAME.into(), dir: dir.clone() }]).unwrap();
+        let (c, fps) = upscale::head_frames(&modded, head, true).unwrap();
+        assert_eq!((c.len(), fps), (2 * b.len(), 50.0));
+        for (i, f) in b.iter().enumerate() {
+            assert_eq!((&c[2 * i].rgba, &c[2 * i + 1].rgba), (&f.rgba, &f.rgba));
+            let (x, y) = (c[2 * i].hires.as_deref().unwrap(), b[(i + 1) % b.len()].hires.as_deref().unwrap());
+            assert_eq!(c[2 * i + 1].hires.as_deref().unwrap().rgba, blend(&x.rgba, &y.rgba, 0, 0));
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

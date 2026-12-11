@@ -47,6 +47,8 @@ Sharper textures
 Third-party files
 - models/realesr-general-x4v3.pth: Real-ESRGAN's model, BSD-3-Clause, Copyright (c) 2021
   Xintao Wang (models/LICENSE-Real-ESRGAN.txt).
+- models/rife-4.25-flownet.pkl: RIFE 4.25's model (in-between frames, --smooth), MIT,
+  Copyright (c) 2021 hzwer (models/LICENSE-RIFE.txt).
 
 Uninstall: delete this folder and, if you like, ig2-rework-options.dat and save*.ig2s.
 

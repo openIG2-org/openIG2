@@ -3,6 +3,7 @@
 //! input scaled by nearest neighbour; BSD-3-Clause, bundled in the release beside the binaries) run on the graphics
 //! card by a wgpu compute shader, in tiles; the quality model Real-ESRGAN x4plus ([`rrdb`], ADR 0089 §3) beside it.
 
+pub mod rife;
 pub mod rrdb;
 
 use std::io::Cursor;

@@ -1,6 +1,6 @@
 # ADR 0089: the HD pack: every picture, video, talking head, the font and the models' detail, made from the player's install
 
-Date: 2026-11-12. Status: accepted; §1–3 built (row 570), §4 but `--smooth` (row 571), §5 (row 572), §6 (row 573). Builds on ADR 0054 (texture and model packs), ADR 0088 (the remaster as mods;
+Date: 2026-11-12. Status: accepted; §1–3 built (row 570), §4 (row 571), §5 (row 572), §6 (row 573). Builds on ADR 0054 (texture and model packs), ADR 0088 (the remaster as mods;
 §5–6: the pack tool of row 567) and ADR 0013 (video). Rows 570–573 of `docs/ENHANCEMENTS.md`.
 
 ## Context
@@ -114,7 +114,31 @@ The goal: a sharper, more modern look that still reads as the original: same out
   The diplomacy and spy screens load the heads through `upscale::head_frames`, which hangs each pack frame on its
   decoded frame as the picture the renderer uploads (the spy disc's opaque fill applied to both). About 340 MB for
   the 14 heads, 6 s a head.
-- `--smooth` (RIFE) is not built yet.
+- `--smooth` (`learned::rife`): RIFE 4.25 (hzwer/Practical-RIFE, MIT), `rife-4.25-flownet.pkl` in `models/` (SHA-256
+  `6615790e…6de2`; the release takes it from the zip the author links, `e63d481b…e5b4`). A PyTorch zip, names
+  `module.<layer>.weight/.bias/.beta` paired with their storages as for x4plus; the training-only `teacher` and
+  `caltime` are not read. The network, as `IFNet_HDv3.py` and `RIFE_HDv3.py` define it: an encoder (3×3 stride 2 to
+  16, two 3×3, a 4×4 stride-2 transposed convolution to 4 features; leaky ReLU 0.2 between) run once a frame; five
+  blocks (192, 128, 96, 64, 32 channels) at scales `16, 8, 4, 2, 1` divided by the run's scale, each: its input
+  resized by 1/scale (bilinear, half-texel centres), two 3×3 stride-2 convolutions with leaky ReLU, eight residual
+  convolutions `lrelu(conv(x)·β + x)`, a 4×4 stride-2 transposed convolution to 52 then pixel shuffle ×2 (13
+  planes), resized by the scale: 4 flow planes (×scale; added to the previous flow after block 0), the mask and 8
+  features. Block 0 reads both frames' RGB, both encodings and the time (0.5); the others both frames warped by the
+  flow, both encodings warped, the time, the mask, the features and the flow. Warping is backward, bilinear, at
+  `(x + fx, y + fy)` clamped to the border; the result `w0·σ(m) + w1·(1 − σ(m))` over every channel (alpha too).
+  Frames are padded with zeros to a multiple of `max(128, 128/scale)` and cropped after. The run's scale is 1/factor,
+  so the flow is found at the original's detail (Practical-RIFE's `--scale` for large frames). It runs on the CPU,
+  rows split over the cores: about 0.3 s an in-between frame of a 640 × 400 video at ×2, 0.35 s a head frame, on 32
+  threads (the upscalers stay on the graphics card); `--smooth` without the file stops with its name.
+- Videos with `--smooth`: each original frame then one in-between frame of it and the next (the last one repeated),
+  the timescale doubled and each original duration `d` (now `2d`) split into `d` + `d`, so the original frames keep
+  their times, the stream runs at 50 fps and its length stays; the in-between sample follows its original in the
+  file (the same `order`). The bit rate doubles with the frame count. The player times frames by the file's rate
+  as before and takes the sound's start (`sound_wait`) from the install's file, whose layout counts original frames.
+- Heads with `--smooth`: `hires/anim/fejek/<name>/<i>.5.png`, between frame `i` and `i + 1` (the last between it and
+  frame 0: the heads loop); a head counts as made once its last in-between frame is there, frames already made are
+  read back. `upscale::head_frames` then interleaves them (each in-between frame hangs on a copy of its decoded
+  frame) and the screens step them at 50 a second instead of 25 when every in-between frame is there.
 
 **The font (row 572)**, `ig2-client::font_sdf`, `font`, the quad shader's kind 24:
 - `--only font`: the atlas (512 × 512, two texels a `KiirStr` unit) cut into `KiirStr`'s cells for the four sizes and

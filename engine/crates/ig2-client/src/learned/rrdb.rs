@@ -56,7 +56,7 @@ fn layers() -> Vec<(String, usize, usize)> {
 
 /// The strings of a protocol-2 pickle in order (`BINUNICODE`): enough to pair a state dict's tensor names with their
 /// storages. Refuses an opcode it does not know rather than guess its length.
-fn pickle_strings(b: &[u8]) -> Result<Vec<String>, String> {
+pub(super) fn pickle_strings(b: &[u8]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     let mut i = 0;
     let take = |i: &mut usize, n: usize| -> Result<&[u8], String> {

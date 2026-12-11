@@ -116,10 +116,20 @@ pub fn head_file(path: &str, i: usize) -> String {
     format!("{PACK_DIR}{}/{i}.png", path.strip_suffix(".ani").unwrap_or(path))
 }
 
+/// The pack's in-between frame after frame `i` of the talking head `path` (`--smooth`, ADR 0089 §4):
+/// `hires/anim/fejek/<name>/<i>.5.png`, halfway to frame `i + 1` (after the last: to frame 0).
+pub fn mid_file(path: &str, i: usize) -> String {
+    format!("{PACK_DIR}{}/{i}.5.png", path.strip_suffix(".ani").unwrap_or(path))
+}
+
+/// The talking heads' frame rate (`InitAnim(.., 25 fps)`).
+pub const HEAD_FPS: f32 = 25.0;
+
 /// A talking head's frames (`anim/fejek/<name>.ani`, re/formats/ani.md), each carrying an enabled pack's picture of it
-/// to draw in its place ([`head_file`]); `opaque` makes the pixels no frame wrote yet black. `None` when the file is
-/// missing or does not decode.
-pub fn head_frames(install: &Install, path: &str, opaque: bool) -> Option<Vec<Image>> {
+/// to draw in its place ([`head_file`]); `opaque` makes the pixels no frame wrote yet black. With every in-between
+/// frame in the pack ([`mid_file`]) they follow their frames (each on a copy of its frame) and the rate doubles.
+/// Returns the frames and their rate; `None` when the file is missing or does not decode.
+pub fn head_frames(install: &Install, path: &str, opaque: bool) -> Option<(Vec<Image>, f32)> {
     let bytes = install.read(path).ok()?;
     let ani = ig2_formats::ani::Ani::parse(&bytes).ok()?;
     let (w, h) = (ani.width as u32, ani.height as u32);
@@ -130,15 +140,26 @@ pub fn head_frames(install: &Install, path: &str, opaque: bool) -> Option<Vec<Im
         rgba
     };
     let packed = !install.mods().is_empty();
-    let frames = ani.frames().ok()?.into_iter().enumerate().map(|(i, f)| {
-        let hires = packed.then(|| install.read(&head_file(path, i)).ok()).flatten().and_then(|b| decode_png(&b).ok()).map(|mut hi| {
+    let pack = |file: String| {
+        packed.then(|| install.read(&file).ok()).flatten().and_then(|b| decode_png(&b).ok()).map(|mut hi| {
             hi.rgba = fix(std::mem::take(&mut hi.rgba));
             hi.upscaled = hi.width == w * 4 && hi.height == h * 4;
             Arc::new(hi)
-        });
-        Image { width: w, height: h, rgba: fix(f.rgba), mips: Vec::new(), hires }
-    });
-    Some(frames.collect())
+        })
+    };
+    let frames: Vec<Image> =
+        ani.frames().ok()?.into_iter().enumerate().map(|(i, f)| Image { width: w, height: h, rgba: fix(f.rgba), mips: Vec::new(), hires: pack(head_file(path, i)) }).collect();
+    let mids: Option<Vec<_>> = packed.then(|| (0..frames.len()).map(|i| pack(mid_file(path, i))).collect()).flatten();
+    match mids {
+        Some(mids) if !frames.is_empty() => {
+            let both = frames.into_iter().zip(mids).flat_map(|(f, m)| {
+                let mid = Image { hires: Some(m), ..f.clone() };
+                [f, mid]
+            });
+            Some((both.collect(), HEAD_FPS * 2.0))
+        }
+        _ => Some((frames, HEAD_FPS)),
+    }
 }
 
 pub(crate) fn decode_png(bytes: &[u8]) -> Result<Hires, String> {
