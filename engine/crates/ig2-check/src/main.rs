@@ -87,6 +87,7 @@ fn check_mods(inst: &Install, missing: Vec<(String, String)>, lang: Lang) -> Gro
             ig2_formats::glb::check_images(&xv).map_err(|e| e.to_string())
         });
     }
+    model_packs(inst, &mut g);
     rule_patches(inst, &mut g);
     // Each text patch file on its own (ADR 0044 §12); together they were applied when the install opened.
     for (name, file, bytes) in inst.text_patches().unwrap_or_default() {
@@ -113,6 +114,64 @@ fn check_mods(inst: &Install, missing: Vec<(String, String)>, lang: Lang) -> Gro
         g.record(from.clone(), checked.map(|_| format!("{from} reads")));
     }
     g
+}
+
+/// Each model a mod's `hires/` pack draws in an original's place (ADR 0054 §6, row 569) against that original: it
+/// must keep what the game finds in it by name (its nodes, the chimneys `fust1…`, the glass and dome parts `_a_`, `_b_`, `_c_`) and
+/// its animation; proportions that differ from the original's (the pack is scaled uniformly) are a note.
+fn model_packs(inst: &Install, g: &mut Group) {
+    const PACK: &str = "hires/";
+    for o in inst.overrides().iter().filter(|o| o.path.starts_with(PACK) && (o.path.ends_with(".xv") || o.path.ends_with(".glb"))) {
+        let path = o.path.trim_end_matches(".glb").trim_end_matches(".xv");
+        let stem = path.rsplit('/').next().unwrap_or(path);
+        // A pack model for a path the install lacks draws nowhere; its file is still read.
+        let Ok(original) = inst.read(&format!("{}.xv", &path[PACK.len()..])) else { continue };
+        let what = format!("mod {}: {}", o.mod_name, o.path);
+        let checked = inst.read(&format!("{path}.xv")).map_err(|e| e.to_string()).and_then(|b| pack_fidelity(&original, &b, stem));
+        g.record(what.clone(), checked.map(|notes| if notes.is_empty() { format!("{what} keeps the original's parts") } else { format!("{what}: {}", notes.join("; ")) }));
+    }
+}
+
+/// A pack model (`pack`, `.xv` bytes) checked against the original it replaces: an error names what the game would
+/// miss; the notes say where it departs from the original's look.
+fn pack_fidelity(original: &[u8], pack: &[u8], stem: &str) -> Result<Vec<String>, String> {
+    use ig2_formats::xv::{Archive, ChildContent, Node};
+    fn walk(n: &Node, out: &mut Vec<(String, bool)>) {
+        for (c, content) in &n.children {
+            out.push((c.name.to_ascii_lowercase(), matches!(content, ChildContent::Node(_))));
+            if let ChildContent::Node(sub) = content {
+                walk(sub, out);
+            }
+        }
+    }
+    let scene = |b: &[u8], what: &str| -> Result<Node, String> {
+        let a = Archive::parse(b).map_err(|e| format!("{what}: {e}"))?;
+        a.scene(Some(stem)).map_err(|e| format!("{what}: {e}"))?.ok_or(format!("{what}: no root node {stem}.xvb"))
+    };
+    let (o, p) = (scene(original, "original")?, scene(pack, "pack")?);
+    let (mut on, mut pn) = (Vec::new(), Vec::new());
+    walk(&o, &mut on);
+    walk(&p, &mut pn);
+    let looked_up = |name: &str| name.starts_with("fust") || ["_a_", "_b_", "_c_"].iter().any(|g| name.contains(g));
+    let mut lost: Vec<&str> = on.iter().filter(|(n, node)| (*node || looked_up(n)) && !pn.iter().any(|(m, _)| m == n)).map(|(n, _)| n.as_str()).collect();
+    lost.dedup();
+    if !lost.is_empty() {
+        return Err(format!("lacks the original's named parts {} (the game finds them by name)", lost.join(", ")));
+    }
+    if o.header.frames() > 2 && p.header.frames() <= 2 {
+        return Err(format!("is still; the original is animated ({} frames)", o.header.frames()));
+    }
+    let mut notes = Vec::new();
+    let shape = |e: [f32; 3]| {
+        let m = e[0].max(e[1]).max(e[2]);
+        e.map(|x| x / m)
+    };
+    let cube = |e: [f32; 3]| e[0] == e[1] && e[1] == e[2];
+    let (a, b) = (shape(o.header.origin), shape(p.header.origin));
+    if !cube(o.header.origin) && !cube(p.header.origin) && (0..3).any(|k| (a[k] - b[k]).abs() > 0.1) {
+        notes.push(format!("proportions {:.2}:{:.2}:{:.2}, the original's {:.2}:{:.2}:{:.2} (drawn at the original's largest size)", b[0], b[1], b[2], a[0], a[1], a[2]));
+    }
+    Ok(notes)
 }
 
 fn utf8(bytes: Vec<u8>) -> Result<String, String> {
@@ -714,6 +773,35 @@ mod tests {
         let g = check_mods(&inst, Vec::new(), Lang::En);
         assert_eq!(g.failed.len(), 1, "{:?}", g.failed);
         assert_eq!(g.failed[0].0, "mod m: dataraw/vector/colony/ship.glb");
+        std::fs::remove_dir_all(&t).unwrap();
+    }
+
+    /// A `hires/` pack model is checked against the model it replaces (row 569): one keeping the original's parts
+    /// passes, one losing a part the game finds by name (a chimney `fust…`) fails with its name.
+    #[test]
+    fn a_pack_model_keeps_the_originals_named_parts() {
+        use ig2_formats::glb::{tests::sample, to_xv};
+        let renamed = |from: &[u8], to: &[u8]| {
+            let mut b = sample();
+            let at = b.windows(from.len()).position(|w| w == from).unwrap();
+            b[at..at + to.len()].copy_from_slice(to);
+            b
+        };
+        let original = to_xv(&sample(), "ship").unwrap();
+        assert_eq!(pack_fidelity(&original, &original, "ship"), Ok(Vec::new()));
+        let chimney = to_xv(&renamed(b"Turret", b"fust1x"), "ship").unwrap();
+        assert_eq!(pack_fidelity(&chimney, &original, "ship"), Err("lacks the original's named parts fust1x (the game finds them by name)".into()));
+        let t = std::env::temp_dir().join(format!("openig2-check-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        for (rel, body) in [("install/dataraw/text/scenario.txt", &b"base"[..]), ("install/dataraw/vector/colony/ship.xv", &chimney), ("mods/m/hires/dataraw/vector/colony/ship.glb", &sample())] {
+            let p = t.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+        }
+        let (mods, _) = ig2_formats::vfs::Mod::find(&t.join("mods"), &["m".into()]);
+        let inst = Install::open_with_mods(t.join("install"), Lang::En, mods).unwrap();
+        let g = check_mods(&inst, Vec::new(), Lang::En);
+        assert_eq!(g.failed, [("mod m: hires/dataraw/vector/colony/ship.glb".to_string(), "lacks the original's named parts fust1x (the game finds them by name)".to_string())]);
         std::fs::remove_dir_all(&t).unwrap();
     }
 

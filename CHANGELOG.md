@@ -66,6 +66,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - Graphics options: anti-aliasing, per-pixel lighting, soft colony shadows, glow, smooth glows, sharp text and UI on 1440p and 4K, texture upscaling (2x or 4x) and richer battle effects; all off keeps the original's look.
 - Mods: drop a zip into the `mods` folder and switch it on in the Mods page, or install, update and remove mods with their dependencies from the Browse tab; a broken mod no longer stops the game.
 - Mods can give 3D models as glTF binary files (`.glb`) in place of the game's own model files, at the model's path or under `hires`; models made in Blender bring their own pictures and sit at the size of the model they replace (guide: "Models from Blender").
+- `openIG2-check --mod` holds a mod's 3D models against the originals they replace (missing named parts, parts that no longer animate, odd proportions), and the modding guide lists which models to keep and which to make first.
 - Mods: technologies a mod adds start unresearched in a generated galaxy, whatever technology level is picked.
 - Mods: an equipment pod can take any number of fitting technologies, so a mod can add more than five new missiles or bombs.
 - Mods: fighters built on a mod's added fighter hull fire the original hull's weapon in space battles instead of closing the game (#137).

@@ -16,5 +16,8 @@ openh264.workspace = true
 sha2.workspace = true
 toml_edit = { workspace = true, features = ["display"] }
 
+[dev-dependencies]
+ig2-formats = { version = "0.1.0", path = "../ig2-formats", features = ["test-util"] }
+
 [lints]
 workspace = true

@@ -811,6 +811,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(&t);
     }
 
+    /// ADR 0054 §6 (row 569): a model pack made of the install's own models draws every one exactly as the original:
+    /// size, pivots, child poses, textures, the level-of-detail chain and every animation frame.
+    #[test]
+    fn a_pack_of_the_originals_draws_every_model_unchanged() {
+        let Some(Ok(base)) = Install::from_env(ig2_formats::text::Lang::En) else {
+            eprintln!("IG2_INSTALL_DIR not set; skipping");
+            return;
+        };
+        let t = std::env::temp_dir().join(format!("ig2-scene-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let paths: Vec<String> = base.all_files().into_iter().filter(|p| p.starts_with("dataraw/vector/") && p.ends_with(".xv")).map(str::to_string).collect();
+        assert!(paths.len() > 900, "{} models", paths.len());
+        for p in &paths {
+            let to = t.join("pack/hires").join(p);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, base.read(p).unwrap()).unwrap();
+        }
+        let (mods, _) = ig2_formats::vfs::Mod::find(&t, &["pack".to_string()]);
+        let packed = Install::open_with_mods(base.root(), ig2_formats::text::Lang::En, mods).unwrap();
+        let same = |a: &Model, b: &Model, what: &str| {
+            assert_eq!((a.origin, a.recounted, a.parts.len(), a.nodes.len()), (b.origin, b.recounted, b.parts.len(), b.nodes.len()), "{what}");
+            for (x, y) in a.parts.iter().zip(&b.parts) {
+                assert_eq!((&x.path, &x.texture, x.verts.len()), (&y.path, &y.texture, y.verts.len()), "{what}");
+                assert!(x.verts.iter().zip(&y.verts).all(|(u, v)| u.pos == v.pos && u.normal == v.normal && u.uv == v.uv), "{what} {}", x.path);
+            }
+            assert!(a.nodes.iter().zip(&b.nodes).all(|(u, v)| (&u.path, u.at, u.matrix) == (&v.path, v.at, v.matrix)), "{what}");
+        };
+        let mut loaded = 0;
+        for p in &paths {
+            let (dir, file) = p.trim_start_matches("dataraw/").rsplit_once('/').unwrap();
+            let (vdir, stem) = (format!("{dir}/"), file.trim_end_matches(".xv"));
+            let tdir = format!("textures/{}/", dir.trim_start_matches("vector/"));
+            let Ok(a) = Model::load(&base, &vdir, stem, &tdir) else { continue };
+            same(&a, &Model::load(&packed, &vdir, stem, &tdir).unwrap(), p);
+            loaded += 1;
+            let frames = Archive::parse(&base.read(p).unwrap()).ok().and_then(|ar| Some(ig2_formats::xv::NodeHeader::parse(ar.root(Some(stem))?.data).ok()?.frames())).unwrap_or(0);
+            for f in [1, frames.saturating_sub(1) as usize].into_iter().filter(|&f| f > 0 && f < frames as usize) {
+                let (a, b) = (Model::load_at(&base, &vdir, stem, &tdir, Some(f)).unwrap(), Model::load_at(&packed, &vdir, stem, &tdir, Some(f)).unwrap());
+                same(&a, &b, &format!("{p} frame {f}"));
+            }
+            if lod_chain(&base, &vdir, stem).len() > 1 {
+                if let Ok(a) = Model::load_lod(&base, &vdir, stem, &tdir, 1.0, 30_000.0, 1) {
+                    same(&a, &Model::load_lod(&packed, &vdir, stem, &tdir, 1.0, 30_000.0, 1).unwrap(), &format!("{p} far"));
+                }
+            }
+        }
+        assert!(loaded > 800, "{loaded} loaded");
+        let _ = std::fs::remove_dir_all(&t);
+    }
+
     #[test]
     fn poses_from_one_parse_match_each_load() {
         let Some(Ok(install)) = Install::from_env(ig2_formats::text::Lang::En) else {

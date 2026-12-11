@@ -47,7 +47,15 @@ info globes), and some read pixels (hit masks, the charset).
    largest equals the original's: `AddToScene` already sizes a model by its own box, and `AddToSceneGenesis`
    (absolute half-extents) then gets the original's size too, so a model built at any scale fits the original's
    place. Its textures are looked up by name like the original's, so it can bring its own (`hires/` for higher
-   resolution versions of the install's, or new names in the mod's `dataraw/textures/…`).
+   resolution versions of the install's, or new names in the mod's `dataraw/textures/…`). Each level of a
+   level-of-detail chain and each animation frame is looked up the same way (`Model::load_at`, `load_lod`,
+   `load_poses`), so a pack of the install's own models draws every model exactly as the original (scale, pivots,
+   child poses, textures, frames: the test `a_pack_of_the_originals_draws_every_model_unchanged`). The game finds
+   some parts by name (the nodes it moves and animates, the chimneys `fust…`, the glass and dome parts `_a_`, `_b_`,
+   `_c_`), so `openIG2-check --mod` holds each pack model against its original: losing one of those names, or the
+   animation of an animated original, fails; proportions more than a tenth off the original's are a note (row 569).
+   The detail the project derives from the install itself is row 573's (smoothing and normal maps as models load);
+   more detailed models are made by hand and shared through the mod index (ADR 0088 §6).
 7. **Multiplayer**: `hires/` files only change what is drawn, so they stay out of the room's mods fingerprint (ADR
    0044 §4): players with and without a pack can play together.
 8. **The pack tool** (`openIG2 --make-pack`, `ig2-client::pack_tool`; ADR 0088 §5–6, row 567): makes a §5 pack

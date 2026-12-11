@@ -87,9 +87,38 @@ put `kozepes1_far.glb` in the same folder.
 openIG2-check --quick --mod my-models
 ```
 
-Each `.glb` is read on its own and every picture inside it decoded. A broken one shows up with the mod, the file and
+Each `.glb` is read on its own and every picture inside it decoded. A look-only model (under `hires\`) is also held
+against the model it stands for: it fails when it lacks a part the game finds by name (see "What to keep" below) or
+when it is still where the original moves (`is still; the original is animated (101 frames)`), and a note names
+proportions that differ from the original's by more than a tenth. A broken one shows up with the mod, the file and
 the reason, for example `mod my-models: dataraw/vector/colony/kozepes1.glb: image 0 names a file or data URI; embed
 it in the .glb`. Then switch the mod on and open a colony: your building stands where the original did.
+
+### What to keep
+
+The game draws your model at the original's place and size: its largest half-extent is scaled to the original's, the
+same factor on every axis, so keep the original's outline and proportions and its pivot (the model's origin) where the
+original's is. Keep these names, as the game finds them:
+
+- every **group** (an empty or a parent object) of the original, by its name: the game moves, turns and animates them;
+- the colony buildings' chimneys `fust1`, `fust2`, … (the smoke rises from them) and the parts whose names hold
+  `_A_`, `_B_` or `_C_` (the see-through glass and the domes);
+- an animated original's motion (the trade centre's collapse, the tank turrets' 101 aiming keys, the shield ring):
+  a `.glb` is static, so leave those models to the original.
+
+Each level of a level-of-detail chain is its own file: a pack may replace the near model only, and the original's
+simpler ones still draw far away.
+
+### Which models first
+
+The models a player sees most, to start a pack with:
+
+| Where | Models (`dataraw\vector\…`) |
+|---|---|
+| Space battle and starmap | the hulls `spacewar\romb10`, `freg10`, `cirk10`, `flag10` (and their race variants `romb20` … `romb82`), the fighter `vad10`, the special hulls `zault`, `kolonizalo`, `terra2` |
+| Colony | the houses `colony\klv0`, `nlv0`, the factories `kgyv0`, `gy1v0`, the trade centre `kkpv0` (animated), the hub `fov0`, the power plants `nrg1v0`, `nrg2v0` |
+| Ground war | the chassis `colony\kerekes`, `kozepes`, `lebego`, `lanctalp`, `aknarako` (the turrets are animated) |
+| Design and trade | the starter hulls `talalmanyok\vad1` … `vad4` |
 
 ## 7. What is not supported
 
