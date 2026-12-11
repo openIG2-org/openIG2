@@ -88,7 +88,8 @@ The plan and its rules: ADR 0088. Each part is engine work that does nothing unt
 - [ ] **Switch the richer starmap on in the `remaster-look` mod** (565, including `sky_detail` and `cloud_detail`): its update waits for a game release that reads the new keys.
 - [x] **Effects as data, drawn on the graphics card** (566): a mod's `effects.toml` (ADR 0088 §10): emitters per moment (blast, hit, shield, smoke, engine, shot), the mod's own pictures.
 - [x] **Texture pack tool** (567): `openIG2 --make-pack` makes a sharper texture pack from your own install (a learned upscaler on the graphics card for scene textures, an edge-keeping one for interface art); normal maps when a renderer reads them.
-- [ ] **Sprite animations as smooth effects** (568).
+- [x] **Sprite animations as smooth effects** (568): `effects.toml` moments `explosion` (the space battle's fire balls) and `flash` (the ground war's hit and blast flashes) swap the frame-by-frame sprite for the mod's emitters or a smooth `sheet` of the original's own cells; `[pictures]` `cells` for animated sheets (ADR 0088 §14).
+- [ ] **In-between frames for the pictures that stay pictures** (568): talking heads and videos, from the tool of 567.
 - [ ] **Model packs** (569).
 - [x] **HD pictures** (570, ADR 0089): every picture through the quality upscaler, held to the original's colours.
 - [x] **HD videos and talking heads** (571, ADR 0089 §4): `--only videos` and `--only heads`; the client plays the pack's versions.

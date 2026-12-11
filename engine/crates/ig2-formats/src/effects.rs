@@ -6,9 +6,10 @@
 //! ```toml
 //! [pictures]
 //! fire = { file = "effects/fire.png", blend = "add" }   # the mod's own picture; blend "add" or "darken"
+//! burn = { file = "effects/burn.png", cells = 25 }      # an animated sheet: a square number of cells
 //!
 //! [[blast]]                  # one emitter; a moment may have several
-//! sprite = "fire"            # glow, spark, ring, smoke or a [pictures] name
+//! sprite = "fire"            # glow, spark, ring, smoke, sheet (explosion and flash only) or a [pictures] name
 //! count = [10, 16]           # particles per start: a number or [least, most]
 //! life = [0.4, 1.0]          # seconds
 //! size = [0.3, 1.5]          # half size at birth and at death, in the moment's radius
@@ -23,8 +24,13 @@
 /// The file's name at a mod's top; not a game path.
 pub const EFFECTS_FILE: &str = "effects.toml";
 
-/// The moments an effect starts at, in table order.
-pub const MOMENTS: [&str; 6] = ["blast", "hit", "shield", "smoke", "engine", "shot"];
+/// The moments an effect starts at, in table order. `explosion` and `flash` stand for the original's frame-by-frame
+/// sheets (ADR 0088 §14): the space battle's `ujparticlerobbanas` and the ground war's flashes.
+pub const MOMENTS: [&str; 8] = ["blast", "hit", "shield", "smoke", "engine", "shot", "explosion", "flash"];
+
+/// The original's life of the `explosion` and `flash` sheets in seconds (54 and 25 ticks at 20 Hz): a `sheet`
+/// emitter's default.
+pub const SHEET_LIFE: [f32; 2] = [2.7, 1.25];
 
 /// How a picture is drawn: added (light) or darkening what lies below (smoke).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +44,8 @@ pub enum Blend {
 pub struct Picture {
     pub file: String,
     pub blend: Blend,
+    /// The cells of an animated sheet (a square number; 1 = a still picture).
+    pub cells: u16,
 }
 
 /// What an emitter's particles look like: one of the engine's four sprites or a [`Picture`] by name.
@@ -47,6 +55,8 @@ pub enum Sprite {
     Spark,
     Ring,
     Smoke,
+    /// The moment's own frame-by-frame sheet from the install, drawn smoothly (`explosion` and `flash` only).
+    Sheet,
     Picture(String),
 }
 
@@ -80,7 +90,7 @@ impl Default for Emitter {
 pub struct Effects {
     pub pictures: Vec<(String, Picture)>,
     /// Per [`MOMENTS`] entry: the emitters, or none to keep the engine's recipe.
-    pub moments: [Option<Vec<Emitter>>; 6],
+    pub moments: [Option<Vec<Emitter>>; MOMENTS.len()],
 }
 
 impl Effects {
@@ -94,7 +104,7 @@ impl Effects {
             for (name, p) in t.iter() {
                 let at = format!("{from}: pictures.{name}");
                 let p = p.as_table_like().ok_or_else(|| format!("{at} must be a table like {{ file = \"effects/fire.png\" }}"))?;
-                let (mut file, mut blend) = (None, Blend::Add);
+                let (mut file, mut blend, mut cells) = (None, Blend::Add, 1);
                 for (key, v) in p.iter() {
                     match key {
                         "file" => file = Some(v.as_str().filter(|s| s.to_ascii_lowercase().ends_with(".png")).ok_or_else(|| format!("{at}.file must be a .png path in the mod"))?),
@@ -105,11 +115,14 @@ impl Effects {
                                 _ => return Err(format!("{at}.blend must be \"add\" or \"darken\"")),
                             }
                         }
+                        "cells" => {
+                            cells = v.as_integer().filter(|&n| (1..=256).contains(&n) && (n as f64).sqrt().fract() == 0.0).ok_or_else(|| format!("{at}.cells must be a square number from 1 to 256"))? as u16;
+                        }
                         _ => return Err(format!("{at}.{key}: no such setting")),
                     }
                 }
                 let file = file.ok_or_else(|| format!("{at}: no file"))?.replace('\\', "/").to_ascii_lowercase();
-                fx.pictures.push((name.to_owned(), Picture { file, blend }));
+                fx.pictures.push((name.to_owned(), Picture { file, blend, cells }));
             }
         }
         for (table, item) in doc.iter().filter(|(t, _)| *t != "pictures") {
@@ -117,15 +130,20 @@ impl Effects {
             let list = item.as_array_of_tables().ok_or_else(|| format!("{from}: {table} must be [[{table}]] emitters"))?;
             let mut emitters = Vec::new();
             for (i, t) in list.iter().enumerate() {
-                emitters.push(fx.emitter(t, &format!("{from}: {table}[{}]", i + 1))?);
+                emitters.push(fx.emitter(t, m, &format!("{from}: {table}[{}]", i + 1))?);
             }
             fx.moments[m] = Some(emitters);
         }
         Ok(fx)
     }
 
-    fn emitter(&self, t: &toml_edit::Table, at: &str) -> Result<Emitter, String> {
+    fn emitter(&self, t: &toml_edit::Table, moment: usize, at: &str) -> Result<Emitter, String> {
         let mut e = Emitter::default();
+        // A sheet's defaults are the original's (ADR 0088 §14): one still white sprite of its life and size.
+        if t.get("sprite").and_then(|v| v.as_str()) == Some("sheet") {
+            let Some(&life) = SHEET_LIFE.get(moment.wrapping_sub(6)) else { return Err(format!("{at}.sprite: sheet is for explosion and flash only")) };
+            e.life = [life; 2];
+        }
         for (key, value) in t.iter() {
             let at = format!("{at}.{key}");
             let number = |v: &toml_edit::Value, lo: f64, hi: f64| {
@@ -151,8 +169,9 @@ impl Effects {
                         Some("spark") => Sprite::Spark,
                         Some("ring") => Sprite::Ring,
                         Some("smoke") => Sprite::Smoke,
+                        Some("sheet") => Sprite::Sheet,
                         Some(n) if self.pictures.iter().any(|(p, _)| p == n) => Sprite::Picture(n.to_owned()),
-                        _ => return Err(format!("{at} must be glow, spark, ring, smoke or a name from [pictures]")),
+                        _ => return Err(format!("{at} must be glow, spark, ring, smoke, sheet or a name from [pictures]")),
                     }
                 }
                 "count" => {
@@ -211,7 +230,7 @@ mod tests {
     #[test]
     fn parses_an_effects_file() {
         let fx = Effects::parse(FILE, "a").unwrap();
-        assert_eq!(fx.pictures, vec![("fire".to_owned(), Picture { file: "effects/fire.png".into(), blend: Blend::Darken })]);
+        assert_eq!(fx.pictures, vec![("fire".to_owned(), Picture { file: "effects/fire.png".into(), blend: Blend::Darken, cells: 1 })]);
         let blast = fx.moments[0].as_ref().unwrap();
         assert_eq!(blast.len(), 2);
         let e = &blast[0];
@@ -224,11 +243,22 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_takes_the_originals_life_and_pictures_take_cells() {
+        let fx = Effects::parse("[pictures]\nburn = { file = \"b.png\", cells = 25 }\n[[explosion]]\nsprite = \"sheet\"\n[[flash]]\nsprite = \"sheet\"\nsize = 2\n[[flash]]\nlife = 3\nsprite = \"sheet\"\n[[explosion]]\nsprite = \"burn\"\n", "s").unwrap();
+        assert_eq!(fx.pictures[0].1.cells, 25);
+        let ex = fx.moments[6].as_ref().unwrap();
+        assert_eq!((ex[0].sprite.clone(), ex[0].life, ex[0].size, ex[0].count), (Sprite::Sheet, [2.7; 2], [1.0; 2], [1, 1]));
+        assert_eq!(ex[1].life, [0.5; 2]);
+        let fl = fx.moments[7].as_ref().unwrap();
+        assert_eq!((fl[0].life, fl[0].size, fl[1].life), ([1.25; 2], [2.0; 2], [3.0; 2]));
+    }
+
+    #[test]
     fn merges_by_moment_and_picture() {
         let mut low = Effects::parse(FILE, "a").unwrap();
         let high = Effects::parse("[pictures]\nfire = { file = \"x/hot.png\" }\n[[hit]]\nsprite = \"spark\"\n[[engine]]\nsprite = \"fire\"\ncount = 2\n", "b").unwrap();
         low.merge(&high);
-        assert_eq!(low.pictures[0].1, Picture { file: "x/hot.png".into(), blend: Blend::Add });
+        assert_eq!(low.pictures[0].1, Picture { file: "x/hot.png".into(), blend: Blend::Add, cells: 1 });
         assert_eq!(low.moments[0].as_ref().unwrap().len(), 2);
         assert_eq!(low.moments[1].as_ref().unwrap()[0].sprite, Sprite::Spark);
         assert_eq!(low.moments[4].as_ref().unwrap()[0].count, [2, 2]);
@@ -250,6 +280,8 @@ mod tests {
             "[pictures]\nfire = { file = \"fire.bmp\" }",
             "[pictures]\nfire = { file = \"fire.png\", blend = \"multiply\" }",
             "[pictures]\nfire = \"fire.png\"",
+            "[pictures]\nfire = { file = \"fire.png\", cells = 24 }",
+            "[[blast]]\nsprite = \"sheet\"",
         ] {
             assert!(Effects::parse(bad, "c").is_err(), "{bad}");
         }

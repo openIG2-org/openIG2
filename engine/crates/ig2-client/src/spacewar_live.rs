@@ -13,6 +13,8 @@ pub struct Live {
     pub gfx: Option<Gfx>,
     /// The battle tick the poses last saw.
     seen_tick: i32,
+    /// When the last battle tick came and the time between the last two (ms): the share of the next tick passed.
+    ticked: (u32, u32),
     /// `STAR_M.RAW` (kep 0x1f): the camera cluster's hot-spot mask.
     mask: Vec<u8>,
     /// The mouse buttons held.
@@ -59,7 +61,7 @@ impl Live {
         world.game.sp_battles.on_screen = true;
         world.game.realtime.fx.clear();
         let fx = crate::spacewar_fx::Tables::read(install).map_err(|e| eprintln!("ig2-client: the battle effects' tables: {e}")).ok().map(crate::spacewar_fx::Fx::new);
-        Some(Self { ui, gfx: None, seen_tick, mask, left: false, right: false, zoomed: false, ended: false, pointer: [320, 240], window: [640, 480], ticks100: now as u64 / 10, fx, loops: Default::default(), tip: Default::default(), over_bar: None, modern: None, to_options: false, to_screen: None })
+        Some(Self { ui, gfx: None, seen_tick, ticked: (now, 50), mask, left: false, right: false, zoomed: false, ended: false, pointer: [320, 240], window: [640, 480], ticks100: now as u64 / 10, fx, loops: Default::default(), tip: Default::default(), over_bar: None, modern: None, to_options: false, to_screen: None })
     }
 
     /// The end check closed the battle (`AktKepKell = 2`): `SpaceWar_Kilep`'s zoom-out.
@@ -128,6 +130,12 @@ impl Live {
             out.extend(fx.loop_out.drain(..).map(Out::Loop));
         }
         self.seen_tick = b.tick;
+        if ticks > 0 {
+            self.ticked = (now, now.wrapping_sub(self.ticked.0).div_ceil(ticks as u32).clamp(10, 500));
+        }
+        if let Some(x) = self.fx.as_mut().and_then(|fx| fx.extra.as_mut()) {
+            x.sub = (now.wrapping_sub(self.ticked.0) as f32 / self.ticked.1 as f32).min(0.999);
+        }
         // `Fake_FRISSITES`' 100 Hz loop (exe 0x4de850, `while now − stamp > 10`) runs `FRISSIT_SpaceWar2` and then
         // `SpaceWar_Autoscroll` (off while the tutorial runs) once per UI tick (§7.2).
         let due = (now as u64 / 10).saturating_sub(self.ticks100).min(10);

@@ -90,7 +90,7 @@ code. Status is shown where the file states one.
 - [0085](0085-custom-game.md): Custom game, a generated galaxy with every start setting (accepted)
 - [0086](0086-mod-repository-and-modding-roadmap.md): a mod repository, modding tutorials and what to open to mods next (accepted)
 - [0087](0087-update-notice-and-updater.md): the update notice and the updater from GitHub releases (accepted)
-- [0088](0088-remaster-as-mods.md): the remaster ships as mods; a mod's `visuals.toml` switches looks on, including per-pixel lighting on every 3D screen; a mod's `effects.toml` describes the battle's particle effects; its `[starmap]` keys make a richer starmap (accepted)
+- [0088](0088-remaster-as-mods.md): the remaster ships as mods; a mod's `visuals.toml` switches looks on, including per-pixel lighting on every 3D screen; a mod's `effects.toml` describes the battle's particle effects; its `[starmap]` keys make a richer starmap; effect moments `explosion` and `flash` smooth the original's sprite animations (accepted)
 - [0089](0089-hd-pack.md): the HD pack: every picture, video, talking head, the font and the models' detail, made from the player's install (accepted; pictures built)
 - [0090](0090-standard-model-and-texture-formats.md): standard model and texture formats for mods: a glTF binary (`.glb`) model wherever an `.xv` goes, KTX2/DDS textures, a convert tool (accepted; glTF models part 1 built)
 - [0091](0091-standard-sound-music-and-font-formats.md): standard sound, music and font formats for mods; new entries' own sounds and pictures (accepted)

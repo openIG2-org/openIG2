@@ -186,6 +186,7 @@ impl WarFx {
             for _ in 0..(now - last).clamp(0, 20) {
                 x.step();
             }
+            x.sub = counter.rem_euclid(5.0) / 5.0;
         }
     }
 
@@ -212,6 +213,15 @@ impl WarFx {
         for f in &mut self.flashes {
             if let Some((a, t)) = f.ray.take() {
                 f.at = hit(t, a, f.at).unwrap_or(f.at);
+            }
+        }
+        // A mod's smooth flashes (ADR 0088 §14) take the placed flashes still up from the sheet.
+        let tick = self.stepped;
+        if self.layers().is_some_and(|x| x.wants(crate::battle_fx::Moment::Flash)) {
+            for f in std::mem::take(&mut self.flashes) {
+                if tick.is_none_or(|t| t - f.born.div_euclid(5) < FLASH_FRAMES as i64) {
+                    self.extra.as_mut().unwrap().flash(f.at, f.size);
+                }
             }
         }
         for (from, to, target, life) in std::mem::take(&mut self.aimed) {

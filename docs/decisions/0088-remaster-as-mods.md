@@ -215,6 +215,30 @@ A mod holds data only (ADR 0086: no programs, no scripts), so a mod cannot bring
       wisps in the quad, seeded by its set and index, so the clouds stay the same shape as they drift; the factor
       runs from 0.15 to about 2.9 round a mean near 1.
     - Both procedural and smooth at any zoom: no texel or square point (the remastered look's rule).
+14. **Sprite animations as smooth effects** (row 568; `ig2-formats::effects`, `ig2-client::battle_fx`,
+    `spacewar_fx`, `colony_fx`). The original's frame-by-frame effects are 25-cell sheets stepped once a 20 Hz tick
+    (re/screens/spacewar.md §6.7.1–§6.7.2, re/screens/colony.md §5.3). Two new moments of `effects.toml` (§10) stand
+    for them; a mod that sets one replaces that sheet's sprites with its emitters, the classic random draws staying
+    as they were:
+    - `explosion`: every `ujparticlerobbanas` of the space battle (the dying ships of `urhajomeghalas`, the non-beam
+      hits of `Talalat`, a fighter group's `VadaszRobban`), sheet `animated.bmp` or `anim2.bmp` (the set the original
+      picks), `r` = the sprite's half size `1.3·size·11·4`. The original: still, white, added; after `n` updates the
+      cell `min((int)(0.7·n), 24)` and the brightness `L = 1.5·0.98^n − 0.5` (`L ← 0.98·L − 0.01` from 1, times
+      255/256), gone after 54 updates.
+    - `flash`: the ground war's hit and blast flashes (`GroundEvent::Flash`, `HitFlash`, placed by
+      `GetIntersectionPoint` first), sheet `robbanas.bmp`, `r` = the flash's half size. The original: the cell `k`
+      on the `k`-th 20 Hz tick, gone at 25, the colour 254/255, the size fixed.
+    - **The `sheet` sprite**: the moment's own sheet from the install, drawn smoothly: the position in the sheet
+      runs on continuously (`0.7·n` cells, or `k`) and the two cells round it are cross-faded (each quad added with
+      its share, the last cell held); the brightness follows the original's curve; both are taken between the ticks
+      too (the fraction of the next tick that has passed), so an animation moves on every drawn frame. A `sheet`
+      emitter's defaults are the original's: `count` 1, `life` 2.7 s (`explosion`, 54 ticks) or 1.25 s (`flash`, 25
+      ticks), `size` 1, white, still. A `life` set by the mod stretches the whole animation (cells and brightness)
+      over it; `size` is taken linearly, `color` multiplies. `sheet` at any other moment is an error.
+    - **Animated pictures**: `[pictures]` gain `cells = N` (a square: 4, 9, …, 256; rows from the top left, side
+      `√N`). A particle drawn with such a picture plays its cells over its life, cross-faded and between the ticks as
+      above; its fade and growth stay its blend's (§10).
+    - Display only, as §10. Without such a moment the sheets are drawn as before, pixel for pixel.
 
 ## Consequences
 - The classic look and every capture comparison are untouched: with no mod enabled no code path changes a pixel.

@@ -699,6 +699,22 @@ multiplied by the shot's own). On the ground `fall` and `rise` (radii a second) 
 A moment the file leaves out keeps the game's own effect. Mistakes are shown under the mod on the Mods page and by
 `openIG2-check`.
 
+Two more moments replace the game's frame-by-frame animations with smooth ones (ADR 0088 §14): `explosion` (the
+fire balls of the space battle: dying ships, hits, fighter groups) and `flash` (the hit and blast flashes of the
+ground war). The sprite `sheet` draws the game's own animation there, blended from picture to picture so it moves on
+every frame, with the original's timing, size and colours; set `life` to slow it down, `size` or `color` to change
+it, or list other particles beside it. A picture of your own can be an animation too: `cells = 25` cuts it into
+5 × 5 pictures (rows from the top left) that play over each particle's life.
+
+```toml
+[[explosion]]
+sprite = "sheet"         # the original's fire ball, smooth
+
+[[flash]]
+sprite = "sheet"
+life = 1.5               # a little slower than the original's 1.25 s
+```
+
 `per_pixel` lights every 3D model per pixel instead of per corner (ships, planets, the models on the research,
 design, spy, diplomacy, trade and info screens, the colony's panel models): the same lights and colours, without
 the facets.

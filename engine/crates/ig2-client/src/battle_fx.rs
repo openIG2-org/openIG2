@@ -2,11 +2,12 @@
 //! and the ground war, started where and when the classic ones start. Flashes, sparks, embers, shock rings, smoke
 //! and smoke columns; the glows use the install's `flare.bmp`, the smoke its smoke pictures, the sparks and rings
 //! two pictures drawn here. Classic (the default) never builds a [`Layers`], so its effects and captures stay the exe's.
-//! A mod's `effects.toml` (ADR 0088 §10) replaces a moment's recipe with its emitters and may bring its own pictures.
+//! A mod's `effects.toml` (ADR 0088 §10) replaces a moment's recipe with its emitters and may bring its own pictures;
+//! its `explosion` and `flash` replace the original's frame-by-frame sheets with smooth ones (§14).
 
 use std::sync::{Arc, RwLock};
 
-use ig2_formats::effects::{Blend, Effects, Emitter, EFFECTS_FILE};
+use ig2_formats::effects::{Blend, Effects, Emitter, EFFECTS_FILE, MOMENTS};
 
 use crate::render3d::MeshVertex;
 
@@ -35,26 +36,32 @@ pub enum Moment {
     Smoke,
     Engine,
     Shot,
+    /// The space battle's `ujparticlerobbanas` (`animated.bmp`, `anim2.bmp`).
+    Explosion,
+    /// The ground war's flashes (`robbanas.bmp`).
+    Flash,
 }
 
 /// The enabled mods' effects, resolved: each set moment's emitters with their sprites, and the mods' pictures (game
-/// path, darkening) in [`Sprite::Picture`] order.
+/// path, darkening, cells) in [`Sprite::Picture`] order.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Recipes {
-    moments: [Option<Vec<(Emitter, Sprite)>>; 6],
-    pub pictures: Vec<(String, bool)>,
+    moments: [Option<Vec<(Emitter, Sprite)>>; MOMENTS.len()],
+    pub pictures: Vec<(String, bool, u16)>,
 }
 
 impl Recipes {
     pub fn new(fx: &Effects) -> Self {
         use ig2_formats::effects::Sprite as S;
         // shortcut: at most 256 pictures (a u8 in the sprite), more than any effect set needs.
-        let pictures: Vec<(String, bool)> = fx.pictures.iter().take(256).map(|(_, p)| (p.file.clone(), p.blend == Blend::Darken)).collect();
+        let pictures: Vec<(String, bool, u16)> = fx.pictures.iter().take(256).map(|(_, p)| (p.file.clone(), p.blend == Blend::Darken, p.cells)).collect();
         let sprite = |s: &S| match s {
             S::Glow => Sprite::Glow,
             S::Spark => Sprite::Spark,
             S::Ring => Sprite::Ring,
             S::Smoke => Sprite::Smoke,
+            // The moment's sheet is chosen when it starts.
+            S::Sheet => Sprite::Sheet(0),
             S::Picture(n) => match fx.pictures.iter().take(256).position(|(p, _)| p == n) {
                 Some(i) => Sprite::Picture(i as u8, pictures[i].1),
                 None => Sprite::Glow,
@@ -102,7 +109,7 @@ pub fn mod_textures(r: &mut crate::render::Renderer, install: &ig2_formats::Inst
     let Some(rec) = recipes() else { return Vec::new() };
     rec.pictures
         .iter()
-        .map(|(file, darken)| {
+        .map(|(file, darken, _)| {
             let img = install.read(file).map_err(|e| e.to_string()).and_then(|b| crate::upscale::decode_png(&b));
             let tex = match img {
                 Ok(h) => r.add_texture(&crate::assets::Image { width: h.width, height: h.height, rgba: h.rgba, mips: Vec::new(), hires: None }),
@@ -116,15 +123,28 @@ pub fn mod_textures(r: &mut crate::render::Renderer, install: &ig2_formats::Inst
         .collect()
 }
 
-/// What a particle looks like: the glow (`flare.bmp`), the soft dot, the ring (added), smoke (darkening) or a mod's
-/// picture (its index in [`Recipes::pictures`], darkening or added).
+/// What a particle looks like: the glow (`flare.bmp`), the soft dot, the ring (added), smoke (darkening), one of the
+/// original's sheets (added: 0 `animated.bmp`, 1 `anim2.bmp`, the space battle's sets 0 and 1; 2 `robbanas.bmp`, the
+/// ground war's flashes; each 5 × 5 cells) or a mod's picture (its index in [`Recipes::pictures`], darkening or added).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sprite {
     Glow,
     Spark,
     Ring,
     Smoke,
+    Sheet(u8),
     Picture(u8, bool),
+}
+
+/// How a particle steps through a sheet (ADR 0088 §14): as the original's explosion (0.7 cells a tick, its
+/// brightness curve, 54 ticks), as its ground flash (a cell a tick, 25 ticks) or a picture's `n` × `n` cells over its
+/// life; all stretched over the particle's life.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anim {
+    Still,
+    Explosion,
+    Flash,
+    Cells(u8),
 }
 
 impl Sprite {
@@ -145,6 +165,7 @@ pub struct Bit {
     life: u16,
     size: [f32; 2],
     rgb: [f32; 3],
+    anim: Anim,
 }
 
 impl Bit {
@@ -154,6 +175,9 @@ impl Bit {
 
     /// The half size now: rings and smoke grow fast then slow (ease-out), the rest go linearly.
     pub fn size(&self) -> f32 {
+        if self.anim != Anim::Still {
+            return self.sheet(0.0).0;
+        }
         let t = self.t();
         let k = if self.sprite == Sprite::Ring || self.sprite.smoky() { 1.0 - (1.0 - t) * (1.0 - t) } else { t };
         self.size[0] + (self.size[1] - self.size[0]) * k
@@ -161,6 +185,9 @@ impl Bit {
 
     /// The colour added (or, for smoke, taken away) now: smoke fades in over its first fifth, everything fades out.
     pub fn colour(&self) -> [f32; 3] {
+        if self.anim != Anim::Still {
+            return self.sheet(0.0).1;
+        }
         let t = self.t();
         let a = match self.sprite {
             s if s.smoky() => (t * 5.0).min(1.0) * (1.0 - t),
@@ -168,6 +195,38 @@ impl Bit {
             _ => 1.0 - t,
         };
         self.rgb.map(|c| c * a)
+    }
+
+    /// An animated particle `sub` of a tick after its last step: its half size, its colour and its place in its
+    /// sheet (a cell index with the fraction towards the next) with the sheet's side. The original's curves are
+    /// given in its ticks `n`: the explosion's cell `0.7·n` and brightness `1.5·0.98^n − 0.5` (`L ← 0.98·L − 0.01`
+    /// from 1) times 255/256, the flash's cell `n` at 254/255 (spec spacewar.md §6.7, colony.md §5.3).
+    pub fn sheet(&self, sub: f32) -> (f32, [f32; 3], f32, u8) {
+        let t = (self.age as f32 + sub) / self.life.max(1) as f32;
+        let size = self.size[0] + (self.size[1] - self.size[0]) * t;
+        let (cell, a, side) = match self.anim {
+            Anim::Explosion => {
+                let n = t * 54.0;
+                // The original's frame as `ParticleFrissit` counts it (0.7 added through f64, stored f32: just under a
+                // whole number at 10, 20, …), on by the fraction between the steps.
+                let mut frame = 0.0f32;
+                for _ in 0..n as u32 {
+                    frame = (frame as f64 + 0.7) as f32;
+                }
+                (frame + 0.7 * n.fract(), ((1.5 * 0.98f32.powf(n) - 0.5) * (255.0 / 256.0)).clamp(0.0, 1.0), 5)
+            }
+            Anim::Flash => (t * 25.0, 254.0 / 255.0, 5),
+            Anim::Cells(side) => {
+                let a = match self.sprite {
+                    s if s.smoky() => (t * 5.0).min(1.0) * (1.0 - t),
+                    _ => 1.0 - t,
+                };
+                (t * (side as f32 * side as f32), a, side)
+            }
+            Anim::Still => (0.0, 1.0, 1),
+        };
+        let last = (side as f32 * side as f32 - 1.0).max(0.0);
+        (size, self.rgb.map(|c| c * a), cell.clamp(0.0, last), side)
     }
 }
 
@@ -193,12 +252,14 @@ pub struct Layers {
     seed: u32,
     /// The mods' effects when the layers were made (none: the recipes below).
     recipes: Option<Arc<Recipes>>,
+    /// The share of the next tick that has passed when drawn (0..1): the sheets move on between the ticks.
+    pub sub: f32,
 }
 
 impl Layers {
     /// `down`: the unit vector gravity pulls along (zero in space); `hz`: the ticks a second [`Layers::step`] runs at.
     pub fn new(down: V3, hz: f32) -> Self {
-        Self { bits: Vec::new(), columns: Vec::new(), down, pace: hz / 20.0, gain: 1.0, seed: 0x9e37_79b9, recipes: recipes() }
+        Self { bits: Vec::new(), columns: Vec::new(), down, pace: hz / 20.0, gain: 1.0, seed: 0x9e37_79b9, recipes: recipes(), sub: 0.0 }
     }
 
     /// The same layers with these mods' effects.
@@ -215,6 +276,11 @@ impl Layers {
     /// A mod's emitters for `m` at `at`, radius `r`, their colours times `tint`; false when no mod sets `m`. Per
     /// particle: a direction, then the speed and the life (each drawn only when it is a range).
     fn emit(&mut self, m: Moment, at: V3, r: f32, tint: [f32; 3]) -> bool {
+        self.emit_sheet(m, at, r, tint, 0)
+    }
+
+    /// [`Layers::emit`] with the moment's own sheet (see [`Sprite::Sheet`]) for its `sheet` emitters.
+    fn emit_sheet(&mut self, m: Moment, at: V3, r: f32, tint: [f32; 3], sheet: u8) -> bool {
         let Some(rec) = self.recipes.clone() else { return false };
         let Some(list) = &rec.moments[m as usize] else { return false };
         let up = self.down.map(|x| -x);
@@ -222,6 +288,14 @@ impl Layers {
         for (e, sprite) in list {
             let [lo, hi] = e.count;
             let n = if lo == hi { lo } else { (self.between(lo as f32, hi as f32 + 1.0) as u16).min(hi) };
+            let (sprite, anim) = match *sprite {
+                Sprite::Sheet(_) => (Sprite::Sheet(sheet), if m == Moment::Flash { Anim::Flash } else { Anim::Explosion }),
+                Sprite::Picture(i, _) => match rec.pictures.get(i as usize).map_or(1, |p| p.2) {
+                    1 => (*sprite, Anim::Still),
+                    c => (*sprite, Anim::Cells((c as f32).sqrt() as u8)),
+                },
+                s => (s, Anim::Still),
+            };
             for _ in 0..n {
                 let d = self.dir();
                 let (s, life) = (range(self, e.speed), range(self, e.life));
@@ -229,10 +303,22 @@ impl Layers {
                 let pos = std::array::from_fn(|k| at[k] + d[k] * e.offset * r);
                 let vel = std::array::from_fn(|k| (d[k] * s + up[k] * e.rise) * r / 20.0);
                 let rgb = std::array::from_fn(|k| e.color[k] * tint[k]);
-                self.add(*sprite, pos, vel, e.drag.powf(1.0 / 20.0), e.fall * r / 400.0, life * 20.0, e.size.map(|x| x * r), rgb);
+                self.add(sprite, pos, vel, e.drag.powf(1.0 / 20.0), e.fall * r / 400.0, life * 20.0, e.size.map(|x| x * r), rgb);
+                self.bits.last_mut().unwrap().anim = anim;
             }
         }
         true
+    }
+
+    /// The original's explosion sprite of half size `r` from effect set `set` (0 `animated.bmp`, 1 `anim2.bmp`): a
+    /// mod's `explosion` emitters in its place, false (draw the original's) when no mod sets it.
+    pub fn explosion(&mut self, at: V3, r: f32, set: usize) -> bool {
+        self.emit_sheet(Moment::Explosion, at, r, [1.0; 3], set.min(1) as u8)
+    }
+
+    /// The ground war's flash of half size `r`: a mod's `flash` emitters in its place, false when no mod sets it.
+    pub fn flash(&mut self, at: V3, r: f32) -> bool {
+        self.emit_sheet(Moment::Flash, at, r, [1.0; 3], 2)
     }
 
     /// A ship's thruster of size `r` this tick (nothing unless a mod sets `engine`).
@@ -285,8 +371,9 @@ impl Layers {
         // Per-tick motion given at 20 Hz: a faster clock moves less a tick.
         let (vel, fall) = (vel.map(|v| v / self.pace), fall / (self.pace * self.pace));
         let drag = drag.powf(1.0 / self.pace);
-        let rgb = if sprite.smoky() { rgb } else { rgb.map(|c| c * self.gain) };
-        self.bits.push(Bit { sprite, pos, vel, drag, fall, age: 0, life, size, rgb });
+        // The original's sheets keep their brightness on the ground too.
+        let rgb = if sprite.smoky() || matches!(sprite, Sprite::Sheet(_)) { rgb } else { rgb.map(|c| c * self.gain) };
+        self.bits.push(Bit { sprite, pos, vel, drag, fall, age: 0, life, size, rgb, anim: Anim::Still });
     }
 
     fn sparks(&mut self, at: V3, r: f32, n: usize, speed: (f32, f32), life: (f32, f32), rgb: [f32; 3]) {
@@ -383,11 +470,13 @@ impl Layers {
     }
 
     /// The camera-facing quads of the particles drawn with `sprite`: `axes` are the eye's right and up in the world,
-    /// `world` maps a battle point to the world and `scale` a battle size; `uv` is the sprite's cell.
+    /// `world` maps a battle point to the world and `scale` a battle size; `uv` is the sprite's cell (a negative
+    /// height turns the picture upside down). An animated particle is its two cells round its place in the sheet,
+    /// each with its share of the light (cross-faded), `sub` of a tick on.
     pub fn quads(&self, sprite: Sprite, axes: [V3; 2], world: impl Fn(V3) -> V3, scale: f32, uv: [f32; 4], out: &mut Vec<MeshVertex>) {
         let [a, b] = axes;
-        for bit in self.bits.iter().filter(|x| x.sprite == sprite) {
-            let (w, h, c) = (world(bit.pos), bit.size() * scale, bit.colour());
+        let flip = uv[3] < 0.0;
+        let mut quad = |w: V3, h: f32, c: [f32; 3], uv: [f32; 4]| {
             let q = |sx: f32, sy: f32| MeshVertex {
                 pos: std::array::from_fn(|k| w[k] + (a[k] * sx + b[k] * sy) * h),
                 normal: [0.0; 3],
@@ -396,6 +485,24 @@ impl Layers {
                 tangent: [0.0; 4],
             };
             out.extend([q(-1.0, 1.0), q(1.0, 1.0), q(1.0, -1.0), q(-1.0, 1.0), q(1.0, -1.0), q(-1.0, -1.0)]);
+        };
+        for bit in self.bits.iter().filter(|x| x.sprite == sprite) {
+            let w = world(bit.pos);
+            if bit.anim == Anim::Still {
+                quad(w, bit.size() * scale, bit.colour(), uv);
+                continue;
+            }
+            let (size, c, place, side) = bit.sheet(self.sub);
+            let d = 1.0 / side as f32;
+            let (k, f) = (place.floor(), place.fract());
+            for (cell, share) in [(k, 1.0 - f), (k + 1.0, f)] {
+                if share <= 0.0 {
+                    continue;
+                }
+                let (col, row) = (cell as u32 % side as u32, cell as u32 / side as u32);
+                let cell_uv = if flip { [col as f32 * d, (row + 1) as f32 * d, d, -d] } else { [col as f32 * d, row as f32 * d, d, d] };
+                quad(w, size * scale, c.map(|x| x * share), cell_uv);
+            }
         }
     }
 }
@@ -496,7 +603,7 @@ sprite = \"spark\"
 color = \"#808080\"
 ";
         let rec = Arc::new(Recipes::new(&Effects::parse(file, "t").unwrap()));
-        assert_eq!(rec.pictures, vec![("fx/fire.png".to_owned(), true)]);
+        assert_eq!(rec.pictures, vec![("fx/fire.png".to_owned(), true, 1)]);
         let mut l = Layers::new([0.0; 3], 20.0).with_recipes(Some(rec));
         l.blast([0.0; 3], 10.0);
         assert_eq!(l.bits.len(), 4);
@@ -515,6 +622,84 @@ color = \"#808080\"
         l.engine([0.0; 3], 1.0);
         assert_eq!(l.bits.len(), 4 + 1 + 8 + 1);
         assert!(l.wants(Moment::Shot) && !l.wants(Moment::Engine));
+    }
+
+    fn sheets(file: &str) -> Layers {
+        Layers::new([0.0; 3], 20.0).with_recipes(Some(Arc::new(Recipes::new(&Effects::parse(file, "t").unwrap()))))
+    }
+
+    #[test]
+    fn a_smooth_explosion_keeps_the_originals_timing_and_light() {
+        assert!(!Layers::new([0.0; 3], 20.0).explosion([0.0; 3], 1.0, 0));
+        let mut l = sheets("[[explosion]]\nsprite = \"sheet\"\n");
+        assert!(l.explosion([1.0, 2.0, 3.0], 30.0, 1) && !l.wants(Moment::Flash));
+        let b = l.bits[0];
+        assert_eq!((l.bits.len(), b.sprite, b.life, b.pos, b.size), (1, Sprite::Sheet(1), 54, [1.0, 2.0, 3.0], [30.0; 2]));
+        // `ParticleFrissit` (spacewar_fx's `an_explosion_fades_out_in_54_ticks`): `L ← 0.98·L − 0.01`, the frame +0.7 a step.
+        let (mut life, mut frame) = (1.0f32, 0.0f32);
+        for n in 1..=54 {
+            l.step();
+            life = life * 0.98 - 0.01;
+            frame = (frame as f64 + 0.7) as f32;
+            if n == 54 {
+                assert!(l.bits.is_empty() && (life as f64) < 0.01);
+                break;
+            }
+            let (size, c, place, side) = l.bits[0].sheet(0.0);
+            let original = (255 - ((1.0 - life) * 255.0) as i32 as u8 as i32) as f32 / 256.0;
+            assert!((c[0] - original).abs() < 0.006, "{n}: {} {original}", c[0]);
+            assert_eq!((place as i32, side, size), ((frame as i32).min(24), 5, 30.0), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_smooth_flash_steps_a_cell_a_tick_undimmed_and_stretches_with_its_life() {
+        let file = "[[flash]]\nsprite = \"sheet\"\n[[flash]]\nsprite = \"sheet\"\nlife = 2.5\n";
+        let mut l = Layers::new([1.0, 0.0, 0.0], 20.0).dimmed(0.6).with_recipes(Some(Arc::new(Recipes::new(&Effects::parse(file, "t").unwrap()))));
+        assert!(l.flash([0.0; 3], 8.0));
+        assert_eq!((l.bits[0].sprite, l.bits[0].life, l.bits[1].life), (Sprite::Sheet(2), 25, 50));
+        for k in 0..25 {
+            let (_, c, place, _) = l.bits[0].sheet(0.0);
+            assert!((place - k as f32).abs() < 1e-4 && c[0] == 254.0 / 255.0, "{k}: {place}");
+            // The slow one is half as far.
+            assert!((l.bits[1].sheet(0.0).2 - k as f32 / 2.0).abs() < 1e-4);
+            l.step();
+        }
+        assert_eq!(l.bits.len(), 1);
+    }
+
+    #[test]
+    fn a_sheet_cross_fades_its_two_cells_between_the_ticks() {
+        let mut l = sheets("[[flash]]\nsprite = \"sheet\"\n");
+        l.flash([0.0; 3], 1.0);
+        for _ in 0..6 {
+            l.step();
+        }
+        l.sub = 0.25;
+        let mut v = Vec::new();
+        l.quads(Sprite::Sheet(2), [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], |p| p, 1.0, [0.0, 0.0, 1.0, 1.0], &mut v);
+        // Cell 6 (column 1, row 1) at 0.75, cell 7 at 0.25, the sum the flash's light.
+        assert_eq!(v.len(), 12);
+        let k = 254.0 / 255.0;
+        assert!((v[0].color[0] - 0.75 * k).abs() < 1e-6 && (v[6].color[0] - 0.25 * k).abs() < 1e-6);
+        assert_eq!((v[0].uv, v[6].uv), ([0.2, 0.2], [0.4, 0.2]));
+        // Upside down (the space battle's sets): the top corner takes the cell's bottom edge.
+        v.clear();
+        l.quads(Sprite::Sheet(2), [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], |p| p, 1.0, [0.0, 1.0, 1.0, -1.0], &mut v);
+        assert!((v[0].uv[1] - 0.4).abs() < 1e-6 && (v[5].uv[1] - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_animated_picture_plays_its_cells_over_its_life() {
+        let mut l = sheets("[pictures]\nburn = { file = \"b.png\", cells = 16 }\n[[blast]]\nsprite = \"burn\"\nlife = 1\n");
+        l.blast([0.0; 3], 1.0);
+        let b = l.bits[0];
+        assert_eq!((b.sprite, b.anim), (Sprite::Picture(0, false), Anim::Cells(4)));
+        for _ in 0..10 {
+            l.step();
+        }
+        let (_, c, place, side) = l.bits[0].sheet(0.0);
+        assert_eq!((place, side, c[0]), (8.0, 4, 0.5));
     }
 
     #[test]

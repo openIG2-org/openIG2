@@ -2467,8 +2467,10 @@ impl View {
                     .clone();
                 let rcloud = scene.colony_texture(r, install, "rcloud.bmp");
                 let flare = scene.colony_texture(r, install, "flare.bmp");
+                // A mod's smooth flashes (ADR 0088 §14) on the original's sheet.
+                let robbanas = scene.colony_texture(r, install, "robbanas.bmp");
                 let pictures = mods.iter().enumerate().map(|(i, &(tex, darken))| (Sprite::Picture(i as u8, darken), tex));
-                let sprites: Vec<_> = [(Sprite::Smoke, rcloud), (Sprite::Spark, dot), (Sprite::Ring, ring), (Sprite::Glow, flare)].into_iter().chain(pictures).collect();
+                let sprites: Vec<_> = [(Sprite::Smoke, rcloud), (Sprite::Spark, dot), (Sprite::Ring, ring), (Sprite::Glow, flare), (Sprite::Sheet(2), robbanas)].into_iter().chain(pictures).collect();
                 Some((x, dot, sprites))
             }
             _ => None,

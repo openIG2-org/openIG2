@@ -402,10 +402,14 @@ impl Fx {
         normalise(v)
     }
 
-    /// `ujparticlerobbanas(set, size, p)` (ELF 0x688a50, exe 0x5820c0): a white explosion sprite at `p`, still.
+    /// `ujparticlerobbanas(set, size, p)` (ELF 0x688a50, exe 0x5820c0): a white explosion sprite at `p`, still; a
+    /// mod's `explosion` emitters in its place (ADR 0088 §14), the draws unchanged.
     pub fn explosion(&mut self, set: usize, size: f32, p: [f32; 3]) {
         let s = (1.3f64 * size as f64) as f32 * 11.0 * 4.0;
         let _ = self.random_dir();
+        if self.extra.as_mut().is_some_and(|x| x.explosion(p, s, set)) {
+            return;
+        }
         self.push(set, Particle { pos: p, color: 0x00ff_ffff, base: s, size: s, life: 1.0, damp: 0.88, mult: 0.98, dec: 0.01, ..Default::default() });
     }
 
@@ -677,6 +681,10 @@ impl Fx {
         for set in 0..5 {
             self.update(set);
         }
+        // After the tick's starts, as `ParticleFrissit` after the spawners: a sheet is first drawn one step on.
+        if let Some(x) = self.extra.as_mut() {
+            x.step();
+        }
     }
 
     /// `robbanasdarabok(p, size, speed)` (ELF 0x686830, exe 0x57f170): the first free piece, spinning.
@@ -879,7 +887,7 @@ impl Fx {
 
 /// The enhanced layers' share of a battle tick (ADR 0057): blasts where ships (with their big classic puffs), guns and fighter groups go, sparks on
 /// the hits (a shield flash while the ship's shields hold), shield flashes on the planet's shield, a smoke column
-/// behind each lost ship; then the layers step.
+/// behind each lost ship (the layers step at the tick's end).
 fn enhance(x: &mut crate::battle_fx::Layers, b: &Battle, events: &[BattleEvent]) {
     let at = |p: &ig2_sim::spacebattle::V4| [p.x, p.y, p.z];
     for e in events {
@@ -919,7 +927,6 @@ fn enhance(x: &mut crate::battle_fx::Layers, b: &Battle, events: &[BattleEvent])
             _ => {}
         }
     }
-    x.step();
 }
 
 /// Ours (ADR 0091 §2): the mods' added weapons fire with their own `sound` at their like's volume, else with their

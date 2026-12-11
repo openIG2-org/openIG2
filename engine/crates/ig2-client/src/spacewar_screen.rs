@@ -877,6 +877,16 @@ impl<'a> Scene<'a> {
             for p in fx.sets[..2].iter().flatten().filter(|p| p.color != 0 && p.size > 0.0) {
                 sources.push((self.world(p.pos), p.size, p.color));
             }
+            // A mod's smooth explosions in their place (ADR 0088 §14): their colour as a word, the light as its fade.
+            for (bit, x) in fx.extra.iter().flat_map(|x| x.bits.iter().map(move |b| (b, x))).filter(|(b, _)| matches!(b.sprite, crate::battle_fx::Sprite::Sheet(0 | 1))) {
+                let (size, c, _, _) = bit.sheet(x.sub);
+                let top = c[0].max(c[1]).max(c[2]);
+                if top > 0.0 && size > 0.0 {
+                    let [r, g, bl] = c.map(|k| (k / top * 255.0) as u32);
+                    let t = (255.0 - top * 256.0).clamp(0.0, 255.0) as u32;
+                    sources.push((self.world(bit.pos), size, t << 24 | bl << 16 | g << 8 | r));
+                }
+            }
             for (fi, pool) in b.pools.iter().enumerate() {
                 let Some(form) = fx.tables.forms.get(fi) else { continue };
                 for s in pool.shots.iter().filter(|s| s.shooter.is_some()) {
@@ -1191,7 +1201,8 @@ impl<'a> Scene<'a> {
     /// The enhanced effects (ADR 0057) over the classic particles: the layers' smoke (`smoke.bmp`'s first cell), glows,
     /// sparks and rings added, and a soft halo round each projectile in its own colour. Nothing with Classic.
     #[allow(clippy::too_many_arguments)]
-    fn extra(&self, f: &mut crate::render::Frame, cam: &crate::starmap::Camera, b: &Battle, fx: &crate::spacewar_fx::Fx, weapons: &[ig2_sim::spacebattle::WeaponRules], g: &FxGfx, smoke: Option<crate::render::TexId>) {
+    fn extra(&self, f: &mut crate::render::Frame, cam: &crate::starmap::Camera, b: &Battle, fx: &crate::spacewar_fx::Fx, weapons: &[ig2_sim::spacebattle::WeaponRules], g: &FxGfx, sets: &[Option<crate::render::TexId>; 5]) {
+        let smoke = sets[2];
         use crate::battle_fx::Sprite;
         let Some(x) = fx.extra.as_ref() else { return };
         let m = cam.matrix();
@@ -1237,6 +1248,11 @@ impl<'a> Scene<'a> {
         for (i, &(tex, darken)) in g.mods.iter().enumerate() {
             x.quads(Sprite::Picture(i as u8, darken), axes, world, 1.0 / SCENE_SCALE, [0.0, 0.0, 1.0, 1.0], &mut v);
             put(&mut v, tex, darken);
+        }
+        // A mod's smooth explosions (ADR 0088 §14) on `animated.bmp` and `anim2.bmp`, the cells the way up `particles` draws them.
+        for set in 0..2 {
+            x.quads(Sprite::Sheet(set as u8), axes, world, 1.0 / SCENE_SCALE, [0.0, 1.0, 1.0, -1.0], &mut v);
+            put(&mut v, sets[set].unwrap_or(self.assets.white), false);
         }
     }
 
@@ -1664,7 +1680,7 @@ pub fn draw(f: &mut crate::render::Frame, r: &mut crate::render::Renderer, insta
         scene.rings(f, r, install, s.battle, fx, &mut gfx.fx);
         scene.shots(f, cam, s.battle, fx, weapons, &gfx.forms);
         scene.particles(f, cam, fx, &gfx.fx_textures);
-        scene.extra(f, cam, s.battle, fx, weapons, &gfx.fx, gfx.fx_textures[2]);
+        scene.extra(f, cam, s.battle, fx, weapons, &gfx.fx, &gfx.fx_textures);
         scene.debris(f, fx, &gfx.fx);
         scene.bolts(f, cam, fx, &gfx.fx);
     }
