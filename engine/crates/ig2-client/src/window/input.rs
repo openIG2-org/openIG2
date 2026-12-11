@@ -439,6 +439,9 @@ impl App {
                     self.left_down = Some(self.cursor);
                 }
             }
+            // The long info's hot-spots and the production view's planet list take the right button's press too
+            // (`Mouse_Lenyom`, re/screens/starmap.md §15.3, §17); its release sends a menu as the left's.
+            (MouseButton::Right, ElementState::Pressed) if on_starmap && !self.starmap_locked() && self.either_button_press(false) => self.menus.held = self.menus.menu.is_some(),
             // A held console spot stays latched (`Mouse_Megfogva`) until every button is up (`Mouse_Felenged`,
             // `Mouse_Lekerdez` exe 0x5105d0); a second button's press there is taken by it.
             (MouseButton::Left | MouseButton::Right, ElementState::Released) if self.console_held.is_some() => {
@@ -447,7 +450,7 @@ impl App {
                     self.console_release();
                 }
             }
-            (MouseButton::Left, ElementState::Released) if self.menus.menu.is_some() || self.menus.rop.is_some() => {
+            (MouseButton::Left | MouseButton::Right, ElementState::Released) if self.menus.menu.is_some() || (button == MouseButton::Left && self.menus.rop.is_some()) => {
                 self.menus.held = false;
                 self.starmap_release();
             }

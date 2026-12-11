@@ -49,6 +49,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - The research and design pages fit at a large UI scale (150-200 %): the research categories scroll sideways with the mouse wheel and the Exit button stays on screen, and the design page's data panel no longer covers the blueprint list.
 
 ### Screens and controls
+- Starmap: the planet's long info and the starmap menus answer the right button like the original; the tanks button and a right click on the info box now work from the long info, the production button shows only on your own planet, the station sale menu answers over its whole line, and the modern production view's design list picks on release.
 - Modern interface (Options, Interface; on by default; one switch for every screen): the starmap, colony, production, research, ship design, information, messages, diplomacy, spy and trade screens, the fleet and transfer panels and the space battle are redrawn with the same functions and keys; Classic keeps the original's screens.
 - Modern menus: the main menu, new game with race portraits, the pause menu with a save and load page, help with search, the end-of-game screen, and pages for multiplayer, the tutorial, replays and scenarios.
 - Settings in seven tabs, with key rebinding, a separate voice volume, extra game speeds, a language choice, display modes (window, borderless, fullscreen, resolution, vsync, 4:3 letterbox) and a UI scale from 50 to 200 %.

@@ -63,7 +63,7 @@ mod top_bar;
 mod tutorial;
 use crate::render::Renderer;
 use crate::starmap::{Assets, Pick, View};
-use crate::starmap_menus::{Do, MenuKind, Menus};
+use crate::starmap_menus::{Do, InfoThen, MenuKind, Menus};
 use crate::starmap_panels::{Action, PanelModels, Panels};
 use crate::world::World;
 
@@ -2041,7 +2041,7 @@ impl App {
             self.menus.ui_frame();
         }
         // The long info's fly in and out and its pin to the planet (`Starmap_Main`, `GFX_Starmap`).
-        let mut production = false;
+        let (mut production, mut colony) = (false, false);
         if let Some(v) = &mut self.view {
             let c = &v.camera;
             let (curr, prev) = (&self.world.curr, &self.world.prev);
@@ -2064,13 +2064,17 @@ impl App {
                     _ => None,
                 };
             }
-            production = out == Some(true);
+            production = out == Some(InfoThen::Production);
+            colony = out == Some(InfoThen::Colony);
             // The stations' hot-spots move onto their models every drawn frame.
             crate::starmap_stations::update(&mut self.menus, &self.world.game.state, v.camera.zoom, now as f32 * 0.00002);
         }
         if production {
             let acts = self.panels.toggle_production(&self.world.game.state, &sel);
             self.apply(acts);
+        }
+        if colony && self.colony.is_none() {
+            self.toggle_colony();
         }
         let win = self.gpu.as_ref().map_or([640, 480], |g| {
             let s = g.window.inner_size();

@@ -474,8 +474,17 @@ impl App {
                     }
                 }
                 // Under the long info the card's left button and the production button leave it (hot-spots 8, 11).
-                Act::Info(false) if self.menus.info_on() && !locked => self.leave_long_info(false),
-                Act::Panel(11) if self.menus.info_on() && !locked => self.leave_long_info(true),
+                Act::Info(false) if self.menus.info_on() && !locked => self.leave_long_info(InfoThen::Map),
+                Act::Info(true) if self.menus.info_on() && !locked && !self.menus.leaving_info() => self.info_box_click(),
+                Act::Panel(id @ (10 | 11)) if self.menus.info_on() && !locked => {
+                    // `Starmap_MouseInit2` (exe 0x5b8950): the buttons are on as outside the long info.
+                    let (tanks, product) = crate::starmap_panels::Panels::buttons(&self.world.game.state, &self.selection());
+                    match id {
+                        10 if tanks => self.info_tanks(),
+                        11 if product => self.leave_long_info(InfoThen::Production),
+                        _ => {}
+                    }
+                }
                 Act::Panel(_) if self.menus.info_on() => {}
                 Act::Info(right) if !locked && !self.menus.info_on() && self.menus.rename.is_none() && !self.wait_release => {
                     if right {

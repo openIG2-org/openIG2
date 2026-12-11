@@ -348,7 +348,7 @@ impl App {
             let cam = self.camera3();
             self.world.game.tutorial_check_event(0x16);
             self.sounds.push(crate::audio::SoundId::global(5));
-            self.menus.leave_info(cam, false);
+            self.menus.leave_info(cam, crate::starmap_menus::InfoThen::Map);
             return true;
         }
         if !(self.panels.product || self.panels.transfer.is_some() || self.panels.info.is_some()) {

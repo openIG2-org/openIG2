@@ -196,8 +196,8 @@ fn planet_plate(ui: &mut Ui, v: &View, acts: &mut Vec<Act>) {
         // The planet list opens under the plate (`starmap_modern::planet_list`, the next frame).
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(crate::starmap_modern::PLATE_ID), (plate.rect, v.planet.clone())));
         let plate = ui.interact(plate.rect, ui.id().with("pmh-name"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        // The planet list opens on the press and picks on the release, as the original's (hot-spot 0x32).
-        let list = |r: &egui::Response| r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_pressed());
+        // The planet list opens on either button's press and picks on the release, as the original's (hot-spot 0x32).
+        let list = |r: &egui::Response| r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.any_pressed());
         if list(&ds::tip(plate, &v.tips[7])) {
             acts.push(Act::Spot(0x32));
         }
@@ -339,13 +339,18 @@ fn lamp(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
 }
 
 /// The open design list under its slot: the title ("Slot n"), design 0 and the line's designs with their price, the
-/// slot's own design selected, a ninth station muted; a pick sends it, a press elsewhere (also on the map) closes it.
+/// slot's own design selected, a ninth station muted; it opens on the slot's press and the release picks the row under
+/// the pointer (or none) and closes it; a press elsewhere (also on the map) closes it.
 fn design_list(ctx: &egui::Context, v: &View, st: &mut State, acts: &mut Vec<Act>) {
     let outside = std::mem::take(&mut st.outside);
     let Some((l, s)) = st.list else { return };
     let line = &v.lines[l];
     let anchor = ctx.memory(|m| m.area_rect(egui::Id::new(("pmh-line", l))));
     let mut close = outside || line.slots[s].is_none() && line.designs.is_empty();
+    // The list is the held press's (`StarmapProductSelectMode`, re/screens/starmap.md §12.5): the release picks the
+    // row under the pointer and closes it, wherever the press was.
+    let released = ctx.input(|i| i.pointer.any_released());
+    close |= released;
     if let Some(a) = anchor {
         // The slot's rectangle inside its panel: 16 + 30 + 10 down, then the slots.
         let slot_bottom = a.top() + 16.0 + 30.0 + SLOT_GAP + (s as f32 + 1.0) * (SLOT_H + SLOT_GAP) - SLOT_GAP;
@@ -363,9 +368,8 @@ fn design_list(ctx: &egui::Context, v: &View, st: &mut State, acts: &mut Vec<Act
                     for e in &line.designs {
                         let row = ListRow::new(&e.name).value(&e.price).font(Font::BODY.sized(16.0)).selected(e.design != 0 && e.design == line.designs_in[s]).off(!e.ok);
                         let resp = ui.add_enabled(e.ok || e.design == 0, row);
-                        if resp.clicked() {
+                        if released && ui.rect_contains_pointer(resp.rect) && resp.enabled() {
                             acts.push(Act::Pick(l, s, e.design));
-                            close = true;
                         }
                     }
                 });
@@ -499,6 +503,31 @@ mod tests {
             let _ = ctx.run(input, |ctx| acts.extend(show(ctx, &v, &mut st, Color32::RED)));
         }
         assert!(acts.contains(&Act::Pick(0, 0, 3)), "{acts:?}");
+    }
+
+    /// The list is the held press's (§12.5): the release picks the row under the pointer wherever the press was, and a
+    /// release off the rows closes it without a pick.
+    #[test]
+    fn the_release_picks_the_row_under_the_pointer() {
+        let mut v = view("Fighter");
+        v.lines[0].designs.extend((0..4).map(|i| Entry { design: 10 + i, name: format!("Design {i}"), price: "$1".into(), ok: true }));
+        for (to_row, pick) in [(true, Some(Act::Pick(0, 0, 3))), (false, None)] {
+            let mut st = State { list: Some((0, 0)), ..Default::default() };
+            let (ctx, _) = run(&v, &mut st, 1920.0);
+            let list = ctx.memory(|m| m.area_rect(egui::Id::new("pmh-list"))).unwrap();
+            let row = |k: f32| pos2(list.left() + 100.0, list.top() + 8.0 + 24.0 + ROW_H * k);
+            let to = if to_row { row(1.5) } else { pos2(list.right() + 40.0, list.top() + 4.0) };
+            let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            let (mut acts, mut t) = (Vec::new(), 1.0);
+            for e in [vec![egui::Event::PointerMoved(row(3.5))], vec![button(row(3.5), true)], vec![egui::Event::PointerMoved(to)], vec![button(to, false)]] {
+                t += 1.0 / 60.0;
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0))), time: Some(t), events: e, ..Default::default() };
+                let _ = ctx.run(input, |ctx| acts.extend(show(ctx, &v, &mut st, Color32::RED)));
+            }
+            let picks: Vec<_> = acts.iter().filter(|a| matches!(a, Act::Pick(..))).cloned().collect();
+            assert_eq!(picks, pick.into_iter().collect::<Vec<_>>(), "{to_row}");
+            assert_eq!(st.list, None);
+        }
     }
 
     /// A long design name is cut inside its slot: the panels keep the board's width, at 4:3 too.

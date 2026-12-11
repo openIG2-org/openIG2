@@ -143,22 +143,7 @@ impl App {
         if self.starmap_locked() {
             return self.console_press(true) || at[1] >= 20.0;
         }
-        if self.menus.info_on() {
-            // Hot-spots 8 (left), 9 and 11 leave; the panel's buttons and menus; the rest of the screen is caught.
-            // Under the modern HUD the info box and the production button are its card's (`modern_apply`).
-            let classic = !self.modern_up();
-            if (classic && at[0] < 166.0 && at[1] >= 424.0) || crate::starmap_menus::exit_spot(at) {
-                self.leave_long_info(false);
-            } else if classic && (422.0..466.0).contains(&at[0]) && (432.0..476.0).contains(&at[1]) {
-                self.leave_long_info(true);
-            } else if let Some(dos) = self.menus.press_info(&self.world.game.state, at) {
-                self.apply_do(dos);
-            }
-            return true;
-        }
-        if self.panels.product && (276.0..363.0).contains(&at[0]) && (32.0..79.0).contains(&at[1]) {
-            let dos = self.menus.open_menu(&self.world.game.state, MenuKind::Planets, at);
-            self.apply_do(dos);
+        if self.either_button_press(true) {
             return true;
         }
         // Hot-spots 1..=7 are the lowest ids: they win over the panels' and the map's (`Mouse_Darabol`).
@@ -206,9 +191,59 @@ impl App {
         true
     }
 
-    /// Leave the long info (hot-spot 8, 9, or 11 with `production`): the tutorial's event 0x16 (exe 0x5b3035), the
-    /// zoom sound (exe 0x5b303c), the camera flies back.
-    pub(super) fn leave_long_info(&mut self, production: bool) {
+    /// The hot-spots `Starmap_Main` takes on either button's press (`Mouse_Lenyom`, or no button test; exe 0x5b2b70,
+    /// re/screens/starmap.md §15.1, §15.3, §17): the long info's (hot-spot 8 only with the left button held,
+    /// `Mouse_Bal` exe 0x5b300b) and the production view's planet list (0x32). True when taken; under the long info
+    /// the rest of the screen is caught.
+    pub(super) fn either_button_press(&mut self, left: bool) -> bool {
+        let at = self.starmap_virtual(self.virtual_cursor());
+        if self.menus.info_on() {
+            // The fly out is a blocking loop that reads no input.
+            if self.menus.leaving_info() {
+                return true;
+            }
+            // Hot-spots 8 (left), 9 and 11 leave, 10 opens the vehicle transfer; the panel's buttons and menus. Under
+            // the modern HUD the info box and the console's buttons are its card's (`modern_apply`).
+            let classic = !self.modern_up();
+            let (tanks, product) = crate::starmap_panels::Panels::buttons(&self.world.game.state, &self.selection());
+            let inside = |x: f32, y: f32| (x..x + 44.0).contains(&at[0]) && (y..y + 44.0).contains(&at[1]);
+            if (left && classic && at[0] < 166.0 && at[1] >= 424.0) || crate::starmap_menus::exit_spot(at) {
+                self.leave_long_info(InfoThen::Map);
+            } else if classic && product && inside(422.0, 432.0) {
+                self.leave_long_info(InfoThen::Production);
+            } else if classic && tanks && inside(174.0, 432.0) {
+                self.info_tanks();
+            } else if let Some(dos) = self.menus.press_info(&self.world.game.state, at, &self.hud.as_ref().map(|h| h.txt17.get(0x11, 5, 45)).unwrap_or_default()) {
+                self.apply_do(dos);
+            }
+            return true;
+        }
+        // The modern production view's plate is its own (`production_modern_apply`).
+        if self.panels.product && !self.production_modern_up() && (276.0..363.0).contains(&at[0]) && (32.0..79.0).contains(&at[1]) {
+            let dos = self.menus.open_menu(&self.world.game.state, MenuKind::Planets, at);
+            self.apply_do(dos);
+            return true;
+        }
+        false
+    }
+
+    /// The tanks button (hot-spot 10) under the long info: `AktRopIkon` 1 (exe 0x5b54a9) ends the long info at once,
+    /// with no fly out (`StarmapPlanetInfoMod = 0`, the star's size back, `LastZoom/XStart/YStart` = the long info's
+    /// backup, exe 0x5b57bc), and opens the vehicle transfer zooming to 590 (`StarmapBeZoomol`).
+    pub(super) fn info_tanks(&mut self) {
+        let Some(info) = self.menus.info.take() else { return };
+        self.menus.menu = None;
+        let sel = self.selection();
+        if let Some(acts) = self.panels.press_id(&self.world.game.state, &sel, 10, [0.0; 2], true) {
+            self.apply(acts);
+        }
+        // The transfer's close flies back to where the long info started.
+        self.cam_saved = Some(info.backup);
+    }
+
+    /// Leave the long info (hot-spot 8, 9, or 11 then the production view): the tutorial's event 0x16 (exe 0x5b3035),
+    /// the zoom sound (exe 0x5b303c), the camera flies back.
+    pub(super) fn leave_long_info(&mut self, then: InfoThen) {
         // Once: the original's fly out is a blocking loop that reads no input.
         if self.menus.info.is_some_and(|i| matches!(i.phase, crate::starmap_menus::InfoPhase::Leaving(_))) {
             return;
@@ -216,7 +251,7 @@ impl App {
         self.world.game.tutorial_check_event(0x16);
         self.sounds.push(crate::audio::SoundId::global(5));
         let cam = self.camera3();
-        self.menus.leave_info(cam, production);
+        self.menus.leave_info(cam, then);
     }
 
     /// The left button went up after [`Self::starmap_press`]: an open select menu sends, the radial menu fires its
@@ -292,9 +327,15 @@ impl App {
         if sel.mode == 1 {
             // Hot-spot 8 in planet mode: the zoom sound before the branch (exe 0x5b6373).
             self.sounds.push(crate::audio::SoundId::global(5));
-            // Not while `KepernyokLetiltva[3]` (exe 0x5b64da).
+            // Not while `KepernyokLetiltva[3]` (exe 0x5b64da). Under the long info (also its right release, which
+            // has no `StarmapPlanetInfoMod` test) `Starmap_Kilep` flies it out first.
             if !self.tutorial_screen_off(3) {
-                self.toggle_colony();
+                if self.menus.info_on() {
+                    let cam = self.camera3();
+                    self.menus.leave_info(cam, InfoThen::Colony);
+                } else {
+                    self.toggle_colony();
+                }
             }
             return;
         }
@@ -361,6 +402,10 @@ impl App {
         let keys = Keys { shift: self.modifiers.shift_key(), ctrl: self.modifiers.control_key(), alt: self.modifiers.alt_key() };
         let sel = self.selection();
         if self.menus.info_on() {
+            // Hot-spot 8 stays on under the long info: its right release opens the colony screen (exe 0x5b6340).
+            if right && at[0] >= 0.0 && at[0] < 166.0 && at[1] >= 424.0 && !self.modern_up() && !self.menus.leaving_info() {
+                self.info_box_click();
+            }
             return;
         }
         // The info box (hot-spot 8 at (0, 424, 166, 56)): right = colony / split, left in planet mode = the long info.

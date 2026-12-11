@@ -96,8 +96,17 @@ impl Rop {
 pub enum InfoPhase {
     Entering,
     Up,
-    /// Leaving; `true` = then open the production view (the production button).
-    Leaving(bool),
+    /// Leaving, then what follows the fly out.
+    Leaving(InfoThen),
+}
+
+/// What follows the long info's fly out: the map (hot-spots 8, 9), the production view (11), or the colony screen
+/// (hot-spot 8's right release: `AktKepKell = 3`, and `Starmap_Kilep` exe 0x5b2200 flies the long info out first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoThen {
+    Map,
+    Production,
+    Colony,
 }
 
 /// The planet's long info (`StarmapPlanetInfoMod`): the planet, the camera to come back to
@@ -160,13 +169,18 @@ impl SelectMenu {
         match self.kind {
             MenuKind::Tax | MenuKind::AutoBuild => self.items.iter().enumerate().map(|(i, &v)| (v, [x, y + 13 * i as i32, 121, 13])).collect(),
             MenuKind::Priority => (1..4).map(|k| (k, [x, y + 13 * (k - 1), 121, 13])).collect(),
-            MenuKind::Sale(_) => vec![(1, [x, y, 6 * self.texts.first().map_or(0, |t| t.len()) as i32 + 1, 13])],
+            MenuKind::Sale(_) => vec![(1, [x, y, 6 * self.sale_len() + 1, 13])],
             MenuKind::Planets => {
                 let w = 6 * (self.a + self.b + 1);
                 let rows = self.rows.max(1);
                 self.items.iter().enumerate().map(|(i, &p)| (p, [x + w * (i as i32 / rows), y + 13 * (i as i32 % rows), w + 1, 13])).collect()
             }
         }
+    }
+
+    /// The sale line's length (`strlen` of the formatted `RemoveSpaceBase_Nev[1]`, §16): its hover and box width.
+    fn sale_len(&self) -> i32 {
+        self.texts.get(2).or(self.texts.first()).map_or(0, |t| t.len()) as i32
     }
 
     fn hover(&mut self, at: [f32; 2]) {
@@ -190,8 +204,7 @@ impl SelectMenu {
                 }
             }
             MenuKind::Sale(_) => {
-                let len = self.texts.first().map_or(0, |t| t.len()) as i32;
-                if mx >= x && mx <= x + 6 * len && my >= y && my < y + 13 {
+                if mx >= x && mx <= x + 6 * self.sale_len() && my >= y && my < y + 13 {
                     self.hovered = 1;
                 }
             }
@@ -601,11 +614,16 @@ impl Menus {
         }
     }
 
-    /// Leave the long info (hot-spot 8, 9, or 11 with `production`).
-    pub fn leave_info(&mut self, cam: [f32; 3], production: bool) {
+    /// The long info is flying out.
+    pub fn leaving_info(&self) -> bool {
+        self.info.is_some_and(|i| matches!(i.phase, InfoPhase::Leaving(_)))
+    }
+
+    /// Leave the long info (hot-spot 8, 9, 11, or the colony screen opening), then `then`.
+    pub fn leave_info(&mut self, cam: [f32; 3], then: InfoThen) {
         if let Some(i) = &mut self.info {
             if !matches!(i.phase, InfoPhase::Leaving(_)) {
-                i.phase = InfoPhase::Leaving(production);
+                i.phase = InfoPhase::Leaving(then);
                 i.start = cam;
             }
             self.menu = None;
@@ -621,8 +639,9 @@ impl Menus {
         [station, spot].into_iter().flatten().min()
     }
 
-    /// A press on the long info's hot-spots: the buttons send, the menus open. `None` = not theirs.
-    pub fn press_info(&mut self, state: &SaveState, at: [f32; 2]) -> Option<Vec<Do>> {
+    /// A press on the long info's hot-spots: the buttons send, the menus open. `None` = not theirs. `sale_fmt` =
+    /// `RemoveSpaceBase_Nev[1]` ("Sell %s. Credits: $%d"), the station sale line's format.
+    pub fn press_info(&mut self, state: &SaveState, at: [f32; 2], sale_fmt: &[u8]) -> Option<Vec<Do>> {
         let id = self.info_spot(state, at)?;
         let p = self.info?.planet as i32;
         let click = Do::Act(Action::Sound(crate::audio::CLICK));
@@ -639,7 +658,15 @@ impl Menus {
             0x5e => self.open_menu(state, MenuKind::AutoBuild, at),
             0x60 => self.open_menu(state, MenuKind::Priority, at),
             // The station sale menu clicks as it opens (exe 0x5b85b2); the others only on their pick.
-            0x65..=0x6e => [vec![click], self.open_menu(state, MenuKind::Sale(id as i32 - 0x64), at)].concat(),
+            0x65..=0x6e => {
+                let dos = [vec![click], self.open_menu(state, MenuKind::Sale(id as i32 - 0x64), at)].concat();
+                if let Some(m) = &mut self.menu {
+                    let line = fill_format(sale_fmt, &m.texts[0], &m.texts[1]);
+                    m.texts.push(line);
+                    m.hover(at);
+                }
+                dos
+            }
             _ => Vec::new(),
         })
     }
@@ -744,8 +771,8 @@ impl Menus {
 
     /// The long info's zoom loops and pin per drawn frame up to `time` (`Starmap_Main`'s fly in/out, `GFX_Starmap`'s
     /// pin to the orbiting planet `orbit` at the camera's turn): returns the camera to show, the star scale of the
-    /// planet (`StarSize` over its backup) and, once out, whether the production view opens.
-    pub fn advance_info(&mut self, cam: [f32; 4], orbit: impl Fn(usize) -> [f32; 2], time: f32) -> (Option<[f32; 3]>, f32, Option<bool>) {
+    /// planet (`StarSize` over its backup) and, once out, what follows.
+    pub fn advance_info(&mut self, cam: [f32; 4], orbit: impl Fn(usize) -> [f32; 2], time: f32) -> (Option<[f32; 3]>, f32, Option<InfoThen>) {
         let last = self.clock.unwrap_or(time);
         let frames = ((time - last) / DRAWN_FRAME).floor().clamp(0.0, 120.0) as i32;
         if frames > 0 || self.clock.is_none() {
@@ -777,7 +804,7 @@ impl Menus {
                     zoom = 599.0;
                     star = 0.0;
                 }
-                InfoPhase::Leaving(prod) => {
+                InfoPhase::Leaving(then) => {
                     let [sx, sy, sz] = i.start;
                     let [bx, by, bz] = i.backup;
                     if frames > 0 {
@@ -788,7 +815,7 @@ impl Menus {
                     star = k;
                     if zoom <= bz {
                         self.info = None;
-                        return (Some(i.backup), 1.0, Some(prod));
+                        return (Some(i.backup), 1.0, Some(then));
                     }
                 }
             }
@@ -1265,7 +1292,7 @@ mod tests {
         m.enter_info(p, [0.0, 0.0, 400.0]);
         // The tax menu (hot-spot 0x5a): row 3 under the pointer on the release.
         assert_eq!(m.info_spot(&w.game.state, [410.0, 295.0]), Some(0x5a));
-        assert_eq!(m.press_info(&w.game.state, [410.0, 295.0]), Some(vec![]));
+        assert_eq!(m.press_info(&w.game.state, [410.0, 295.0], b""), Some(vec![]));
         let menu = m.menu.clone().unwrap();
         assert_eq!((menu.kind, menu.x, menu.y), (MenuKind::Tax, 422, 275));
         m.hover([430.0, (menu.y + 13 * 3 + 5) as f32]);
@@ -1273,16 +1300,16 @@ mod tests {
         run(&mut w, dos);
         assert_eq!(planet(&w.game.state, p)[0x34], 3);
         // Tax + (0x5d), the priority menu's second item, the auto-build menu's first.
-        let dos = m.press_info(&w.game.state, [575.0, 295.0]).unwrap();
+        let dos = m.press_info(&w.game.state, [575.0, 295.0], b"").unwrap();
         run(&mut w, dos);
         assert_eq!(planet(&w.game.state, p)[0x34], 4);
-        m.press_info(&w.game.state, [410.0, 340.0]);
+        m.press_info(&w.game.state, [410.0, 340.0], b"");
         let y = m.menu.as_ref().unwrap().y;
         m.hover([430.0, (y + 13 + 5) as f32]);
         let dos = m.release_menu(&w.game.state, &sel);
         run(&mut w, dos);
         assert_eq!(planet(&w.game.state, p)[0x6d], 2);
-        m.press_info(&w.game.state, [410.0, 318.0]);
+        m.press_info(&w.game.state, [410.0, 318.0], b"");
         let y = m.menu.as_ref().unwrap().y;
         m.hover([430.0, (y + 13 + 5) as f32]);
         let dos = m.release_menu(&w.game.state, &sel);
@@ -1333,6 +1360,36 @@ mod tests {
         assert_eq!(m.fire(0x10, &w.game.state, &trader), vec![Do::Act(Action::StoryIcon { icon: 0x10, target: f as i32, click: true })]);
         // The virus alert needs a ship of design 0x1c in the fleet.
         assert!(m.fire(0x11, &w.game.state, &trader).is_empty());
+    }
+
+    /// The right release on the info box under the long info (exe 0x5b6340) flies it out first (`Starmap_Kilep`), then
+    /// the colony screen opens: the camera ends on the long info's backup.
+    #[test]
+    fn the_long_info_flies_out_before_the_colony_opens() {
+        let mut m = Menus::default();
+        m.enter_info(5, [10.0, 20.0, 300.0]);
+        m.info.as_mut().unwrap().phase = InfoPhase::Up;
+        m.leave_info([1.0, 2.0, 599.0], InfoThen::Colony);
+        assert!(m.leaving_info());
+        let (mut cam, mut out, mut t) = ([1.0, 2.0, 599.0], None, 0.0);
+        while out.is_none() && t < 10.0 {
+            let (c, _, o) = m.advance_info([cam[0], cam[1], cam[2], 0.0], |_| [0.0; 2], t);
+            (cam, out, t) = (c.unwrap_or(cam), o, t + DRAWN_FRAME);
+        }
+        assert_eq!((out, cam), (Some(InfoThen::Colony), [10.0, 20.0, 300.0]));
+        assert!(m.info.is_none());
+    }
+
+    /// The station sale menu answers over the whole formatted line (`x ≤ mx ≤ x + 6·strlen`, §16), not the name's.
+    #[test]
+    fn sale_menu_hovers_over_the_whole_line() {
+        let line = fill_format(b"Sell %s. Credits: $%d", b"Base", b"3400");
+        let mut m = SelectMenu { kind: MenuKind::Sale(1), x: 100, y: 50, hovered: -1, items: vec![1], texts: vec![b"Base".to_vec(), b"3400".to_vec(), line.clone()], a: 0, b: 0, rows: 0, cols: 1 };
+        m.hover([100.0 + 6.0 * line.len() as f32, 55.0]);
+        assert_eq!(m.hovered, 1);
+        m.hover([101.0 + 6.0 * line.len() as f32, 55.0]);
+        assert_eq!(m.hovered, -1);
+        assert_eq!(m.rows()[0].1, [100, 50, 6 * line.len() as i32 + 1, 13]);
     }
 
     #[test]

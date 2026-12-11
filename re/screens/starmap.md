@@ -884,13 +884,21 @@ info with the tax, auto-build and priority settings (ELF `Starmap_Main`, `GFX_St
   production view closes, a transfer panel goes (`TransferOff`); `Backup{Zoom, XStart, YStart}` and the star's size
   are kept; the zoom runs `Zoom += (600 − Zoom)/2` per drawn frame up to 599 (a blocking loop of `FRISSITES` +
   `UpdateFrame`) with the pivot moving from the old one towards the planet's (below) in proportion, and the star
-  shrinking to nothing (`StarSize = Backup·(1 − progress)`). The right button's release opens the colony screen.
+  shrinking to nothing (`StarSize = Backup·(1 − progress)`). The right button's release opens the colony screen,
+  also while the long info is up (the release arm exe 0x5b6340 has no `StarmapPlanetInfoMod` test; hot-spot 8 stays
+  on): `Starmap_Kilep` (exe 0x5b2200) then flies the long info out (the loop below) before the screen changes [obs].
 - While on, `GFX_Starmap` pins `Zoom = 599` and the pivot to the orbiting planet, offset towards the screen's left:
   `XStart = planet x − (cα·0.35 − sα·0.12)/1.3`, `YStart = −planet y − (cα·0.12 + sα·0.35)/1.3` (planet = §3.3, α =
   `StarmapRotate`).
-- Leave by hot-spot 8 (left button), 9 (the exit button) or 11 (the production button, which then opens the view):
+- Leave by hot-spot 8 (on the left button's press only: `Mouse_Bal`, exe 0x5b300b), 9 (the exit button) or 11 (the
+  production button, which then opens the view), these two on either button's press (no button test, exe
+  0x5b2fe5–0x5b3026); 11 is on only for the player's planet or `DEBUGX` (`Starmap_MouseInit2` exe 0x5b8950):
   `Zoom −= (600 − Zoom)/2` per frame down to the backup with the pivot moving back in proportion and the star growing
   again; then the mode ends.
+- Hot-spot 10 (the tanks button, on as outside the long info: the player's planet with a fleet near and `+0x64` bit 0
+  clear) ends it at once, without the fly out (`AktRopIkon = 1`, exe 0x5b54a9; `StarmapPlanetInfoMod = 0`, the star's
+  size back and `LastZoom/XStart/YStart` = the backup, exe 0x5b57bc), then opens the vehicle transfer zooming to 590
+  (`StarmapBeZoomol`, §13.1) [obs].
 - With the mode on, hot-spots 1..=7 (the console, the minimap) and 0x35 are off; 0x5a..=0x63 are on for the player's
   planet, 100 (the panel, it catches clicks) and 0x6f (the screen) always, 0x65..=0x64 + `+0x114` (one per station, on the player's planet while `Zoom > 580`, §15.2).
 
@@ -958,11 +966,12 @@ info with the tax, auto-build and priority settings (ELF `Starmap_Main`, `GFX_St
 | 0x62 / 0x63 | (542 / 568, 333, 20, 16) | priority − / +: `0x19(planet, 3 / 4, 0)` |
 | 0x65 + i | (sx − 40, sy − 40, 80, 80) round station i's model (§15.2; `Starmap_MouseInit2`'s (0, 40 + 30i, 100, 20) is only the off slot) | the sale menu of station i + 1 (§16) → `0x17(planet, i + 1)` |
 | 8 (left), 9, 11 | | leave (§15.1) |
+| 10 | | the vehicle transfer (§15.1) |
 
-The buttons send on the press; every message carries `AktPlanet`.
+The buttons send on either button's press (`Mouse_Lenyom`, or no button test); every message carries `AktPlanet`.
 
 ## 16. The select menus (`StarmapGfx2D_2` ELF 0x6de1b0 boxes, `StarmapGfx2D_4` 0x6d6b20 texts)
-A menu opens on its hot-spot's press at the pointer, follows the held button (the item under the pointer is
+A menu opens on its hot-spot's press (either button, `Mouse_Lenyom`) at the pointer, follows the held button (the item under the pointer is
 `smSelected` 0xE75A68, colour 6, the others 3) and sends on the release when an item is under it. Flags (exe):
 `StarmapSelectTax` 0xF1737F, `…AutoBuild` 0xF176E8, `…Priority` 0xF176E9, `…RemoveSpaceBase` 0xF176EA, `…Planet`
 0xF176EB; the place `smSelectX/Y` 0x927078/0x92707C (`smSelectChr/Ma/Sz` 0xE75A5C/60/64). Each box is
@@ -976,11 +985,11 @@ A menu opens on its hot-spot's press at the pointer, follows the held button (th
 | priority | (12, −20) | `BolygoPrioritas_Nev[1..=3]` at y + 13k − 10 | 130 × 43 | `y + 13(k − 1) ≤ my < y + 13k` |
 | station sale | (−12, 16), x ≥ 6 | one line: `RemoveSpaceBase_Nev[1]` ("Sell %s. Credits: $%d") with the design's name and `CsokkentettTervAr(EN, d)`, at y + 3, len = its length | (6·len + 10) × 17 | `x ≤ mx ≤ x + 6·len`, `y ≤ my < y + 13` |
 
-The place is taken on the press only. The release sends `0x19(AktPlanet, 8 / 9 / 10, item)`, or
+The place is taken on the press only. The release (either button, `Mouse_Felenged`) sends `0x19(AktPlanet, 8 / 9 / 10, item)`, or
 `0x17(AktPlanet, i + 1)` for the sale; nothing without an item.
 
 ## 17. The production view's planet list (hot-spot 0x32, `StarmapSelectPlanet`)
-Pressing the planet's name plate lists the player's planets (ascending index) to jump to (`Starmap_Main`,
+Pressing the planet's name plate (either button, `Mouse_Lenyom`; exe 0x5b3e05) lists the player's planets (ascending index) to jump to (`Starmap_Main`,
 `StarmapGfx2D_2`/`_4`):
 - Per planet its name and, for one building a ship (`+0x78 > 0`), `pct + "%-" + design name` with `pct = 100 −
   left·100/time` (`+0xa0`, the design's `+0x20`; 99 at most) padded to two characters with a leading space; `a` = the
@@ -1207,6 +1216,7 @@ The radial menu's story icons 0x10, 0x11, 0x12 (story wormhole, virus alert, gig
 Missing: planets and clouds always at the last LOD level, no per-mesh light cache (§3.3);
 the production view's sinking buttons and wireframe twins (§12.2); the long info's stations (§15.2); an emptied fleet
 always goes by 0x1b, also in SP (§13.1). Open deviations: 47, 317.
+The long info and the select menus take either mouse button (§15.3, §16); its tanks button and a right release on the info box are ported (§15.1); the modern design list picks on release (§12.5).
 Captures: `run_screen.py … --kep 2 --planet P` with the flags of §11.1, §13.5, §18, §20.5 against `ig2-client
 --snapshot` (`--panel`, `--info-panel`, `--rop-menu`, `--planet-info`, `--menu`, `--mouse`); unsaved UI clocks go over
 as `--clouds`, `--futofeny`, `--acttime`, `--spin-frames`, `--info-alap`; scores in re/screens/diff-results.md.
