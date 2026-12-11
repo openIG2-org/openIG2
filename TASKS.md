@@ -91,13 +91,13 @@ The plan and its rules: ADR 0088. Each part is engine work that does nothing unt
 - [x] **Sprite animations as smooth effects** (568): `effects.toml` moments `explosion` (the space battle's fire balls) and `flash` (the ground war's hit and blast flashes) swap the frame-by-frame sprite for the mod's emitters or a smooth `sheet` of the original's own cells; `[pictures]` `cells` for animated sheets (ADR 0088 §14).
 - [x] **In-between frames for the pictures that stay pictures** (568): talking heads and videos, from the tool of 567.
 - [x] **Model packs** (569): `hires/` pack models (`.xv` or `.glb`) are drawn in the original's place and checked against it by `openIG2-check --mod` (guide: docs/modding/models.md).
-- [ ] **More detailed ship, building and vehicle models**, made by hand and shared through the mod index (569; needs 549).
+- [ ] **More detailed ship, building and vehicle models**, made by hand and shared through the mod index (569).
 - [x] **HD pictures** (570, ADR 0089): every picture through the quality upscaler, held to the original's colours.
 - [x] **HD videos and talking heads** (571, ADR 0089 §4): `--only videos` and `--only heads`; the client plays the pack's versions.
 - [x] **In-between frames for the HD videos and heads** (`--smooth`, RIFE, ADR 0089 §4), the rest of row 571.
 - [x] **A sharp font from the original's glyphs** (572, ADR 0089 §5): `--only font` and `[text] sdf_font`.
 - [x] **Model detail: smoothed meshes and normal maps** (573, ADR 0089 §6): `[models] smooth` and `normal_maps`, `--only maps`.
-- [ ] **Publish the remaster mods in the mod index** (needs the index repository, 549).
+- [x] **Publish the remaster mods in the mod index** (549): the index `openIG2-org/mods` lists remaster-look and the texture pack.
 
 ## After 1.0
 - The minor and keep rows of `re/deviations.md`.
