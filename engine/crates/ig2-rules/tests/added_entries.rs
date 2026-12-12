@@ -232,6 +232,10 @@ fn ship_items_overflow_a_full_category_into_the_next_ship_category() {
     let cats: Vec<usize> = r.added_techs.iter().map(|a| (a.index - 1) / 16 + 1).collect();
     assert_eq!(cats.iter().filter(|&&c| c == 5).count(), 6);
     assert!(cats.iter().all(|&c| (1..=5).contains(&c)), "{cats:?}");
-    // Without `like` a full category stays an error.
+    // A tech without `like` passes on too when the patch adds a ship part of its key (a hull here).
+    let mut h = r.clone();
+    h.apply_patch("[[techs.new]]\nkey = \"h\"\ncategory = 5\nprerequisites = [5]\n[[hulls.new]]\nkey = \"h\"\nlike = 5\n").unwrap();
+    assert!((1..=4).contains(&((h.added_techs.last().unwrap().index - 1) / 16 + 1)));
+    // Otherwise, without `like` a full category stays an error.
     assert_eq!(r.clone().apply_patch("[[techs.new]]\nkey = \"x\"\ncategory = 5\n").unwrap_err(), "techs.new \"x\": category 5 has no free field");
 }

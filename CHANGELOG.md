@@ -103,6 +103,7 @@ Getting the game from "every part works" to "a player can install it and play it
 
 ### Fixes
 - Mods: added space weapons sit in their original's group button of the weapon bar and follow its on/off, jamming, decoy and chain-lightning behaviour; added hulls show their original's race model and tank skin in the starmap fleet, transfer and production views; a new ship tech whose category is full takes a free field in the next one, so several mods load together.
+- Mods: a new ship whose tech has no `like` also moves to the next ship category when its own is full, so two mods that add ships and torpedoes load in either order.
 - The window's mouse pointer no longer shows as a stale enlarged pointer in the corner on DisplayLink docking stations.
 - Multiplayer in the browser works on a page served over HTTPS: it reaches the relay server over HTTPS (behind the server's TLS proxy), and the relay server counts its limits per player behind that proxy.
 - Entering planets and space battles over and over no longer crashes with "Not enough memory left".

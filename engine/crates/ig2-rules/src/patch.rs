@@ -291,10 +291,12 @@ fn add_new(r: &mut Rules, doc: &DocumentMut) -> Result<usize, String> {
                 }
                 t
             }
-            // A full ship category (1..=5) passes a ship item (one with `like`) on to the next ship category with a free
-            // field, so mods that fill the same category still load together (issue #133).
+            // A full ship category (1..=5) passes a ship item (one with `like`, or a ship part of the same key in
+            // this patch) on to the next ship category with a free field, so mods that fill the same category still
+            // load together (issue #133).
             None => {
-                let others = if c <= 5 && e.contains_key("like") { 4 } else { 0 };
+                let part = || doc.iter().any(|(t, _)| t != "techs" && t != "buildings" && new_list(doc, t).is_ok_and(|l| l.iter().any(|(k, ..)| k == key)));
+                let others = if c <= 5 && (e.contains_key("like") || part()) { 4 } else { 0 };
                 std::iter::once(c - 1)
                     .chain((1..=others).map(|k| (c - 1 + k) % 5))
                     .flat_map(|k| k * FIELDS + 1..=k * FIELDS + FIELDS)

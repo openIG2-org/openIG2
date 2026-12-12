@@ -44,7 +44,8 @@ techs no category, field or name; filling the empty records keeps all of it.
    skirmish start level (`ScirmishTalalmanyFejlesztes`, 0 for a free field) becomes "never", so a generated galaxy
    doesn't hand it out at start.
    A ship tech (category 1..=5) `like` an original whose category has no free field takes a free field of the next
-   ship category instead, so several mods can load together; without `like` a full category is still an error.
+   ship category instead, so several mods can load together; so does a ship tech without `like` whose patch adds a
+   ship part (hull, weapon, …) of the same key. Any other tech without `like` in a full category is still an error.
 2. **A new building kind is appended** after the originals (56, 57, …; at most 255):
    ```toml
    [[buildings.new]]
