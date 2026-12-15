@@ -113,7 +113,11 @@ gamma space with the shadow map: render.md §4–§5.
 
 The background: `melyikhatter = WF+0xa04` (exe `+0x8d4`, `Field::background`, `InitWeather` 0x4c1160), `LoadBox(Hatterek[bg])`
 (`[hatter]` sections of `terepleiro.txt`), `AddToScene(…, 11.0)`, `ScaleObj(1, 1, 1.1)`, `RotateObj(0, π/2, 0)`,
-`MoveObj(−3000, 0, 0)`, unlit and unfogged. Weather `WF+0xa00` (exe `+0x8d0`): 1 snow, 2 rain with lightning
+`MoveObj(−3000, 0, 0)`, unlit and unfogged. Port status: `ColonyScene::load_with` (`colony.rs`) zeroes the dome's
+vertex normals and tangents so it is drawn prelit at full light (the colony lights would otherwise shade it nearly
+black). Checked against an exe capture of the ground war on planet 17 of quick-1.sav, camera pitch −1.45: sky mean
+colour exe 118/140/162, client 118/139/159. The cloud layer sits about 10–15 px lower in the client at that camera.
+Weather `WF+0xa00` (exe `+0x8d0`): 1 snow, 2 rain with lightning
 (`OptionsKellIdojaras`).
 
 ### 2.6 Weather (`InitWeather` exe 0x483b00)

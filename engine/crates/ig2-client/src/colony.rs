@@ -1416,6 +1416,11 @@ impl ColonyScene {
                     let xf = Placement::add_to_scene(m.origin, 11.0).scaled([1.0, 1.0, 1.1]).world((0.0, HALF_PI, 0.0), [-3000.0, 0.0, 0.0]);
                     let (mut v, mut rg) = (Vec::new(), Vec::new());
                     bake(&m, &xf, [1.0; 3], 0.0, &mut v, &mut rg);
+                    // Unlit (spec §2.5): a zero normal draws the texture at full light, no scene light or normal map.
+                    for x in &mut v {
+                        x.normal = [0.0; 3];
+                        x.tangent = [0.0; 4];
+                    }
                     statics.push(upload(r, &mut textures, &m, v, rg, &|_| Shadow::None));
                 }
                 Err(e) => eprintln!("ig2-client: background: {e}"),
