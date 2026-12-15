@@ -124,6 +124,7 @@ free number (549).
 | 547 | every text field | the standard editing keys on top of the exe's (characters, Backspace, Delete, arrows, Home, End): Shift+arrows/Home/End select, Ctrl+arrows and Ctrl+Backspace/Delete work by word, Ctrl+A/C/X/V/Z, Shift+Insert, Ctrl+Insert, Shift+Delete; typing replaces a selection; a pasted first line follows the field's own limits; on the egui-drawn fields a press places the caret, a drag selects, a double click selects a word; the password field copies and cuts nothing. The exe's `DoKeyboard` has none of these. | yes | input.md §1 |
 | 548 | starmap, minimap | a fleet the story always shows (Professor Zaschkin's ship) is drawn on the minimap even with the exe's state bit 0 set, where the exe hides it there; the starmap itself matches | no | starmap.md §4.1, §8 |
 | 526 | design, modern screen | the list scrolls with the wheel and its own bar at any length (the exe's thumb, spot 10, only past 15 designs); the previous/next keys beside the plates are the remake's; orders go out at once instead of a few frames later | no | design.md §14, ADR 0075 |
+| 549 | starmap, story 815's forbidden zone | the wobble clock advances a fixed 2 per UI tick (the exe `1 + rand() % 3`); the triangle's uv is interpolated in screen space, not perspective-correct; the battle fade uses `1 − starmaperosseg` for `spacewarelfade` | no | starmap.md §6.7 |
 
 ## Enhanced
 

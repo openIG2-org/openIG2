@@ -249,7 +249,7 @@ b(b), 0)`); `WF(p)` = the battlefield `Warfare[p]` (exe 0x9C3244 + 0x8EC·p).
 Helpers of part 2e:
 - **815's triangle**: `c = 2·(f32)((f64)(x₀ + x₁ + x₂) / 3.0)` (the sum in f32), likewise `cy`; corner `k` `= (f32)((f64)(8·x_k + c)
   / 10.0)` (f32 inside), y the same: the planets' triangle pulled a fifth towards its centre. `StoryAdat+0x08..+0x10`
-  the x's, `+0x14..+0x1c` the y's (f32).
+  the x's, `+0x14..+0x1c` the y's (f32); the starmap draws it (`re/screens/starmap.md` §6.7).
 - **`benne(ax, ay, bx, by, cx, cy, px, py)`** (exe 0x44f8c0, f32): `s = (cy − by)(ax − bx) − (cx − bx)(ay − by)`; `s == 0`
   → false (NaN goes on); `S = s > 0`; true when `(py − by)(ax − bx) − (px − bx)(ay − by) > 0`, `(ax − px)(cy − py) − (ay −
   py)(cx − px) > 0` and `(px − bx)(cy − by) − (py − by)(cx − bx) > 0` each equal `S` (`>` is false for NaN).

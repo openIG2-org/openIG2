@@ -363,6 +363,38 @@ Not in the original: a mod's `visuals.toml` `[starmap]` keys add to the drawing 
   colour × `mix(1, 0.15 + 2.7·n², strength)`, `n` a 2D fBm (5 octaves) at `2.2·q + seed·(7.31, 3.17)` × 1.6 warped by
   ×2.5, `q` the quad coordinate and `seed = (index + 397·set) mod 61`.
 
+### 6.7 The forbidden zone (story 815, `BermudaKirak` exe 0x5923c0, ELF 0x6da870)
+
+A scene callback: `Init3dStarmap` (exe 0x59c850) adds a null box `0xF17D9C` (`AddNullBox` 0x4514b0) and hands it
+`BermudaKirak` (`SetRenderOther` 0x453470, exe 0x59cfec), after the particle pass's box; the texture
+`textures/starmap/bermuda.bmp` (`loadtexture` 0x534720, kept in 0xE835F4). Each scene render:
+
+- Drawn while `StoryAdat+0` (byte, 0xF273F8) ≠ 0 and `spacewarelfade` (0xF16EB4) < 1.0 (behind a battle's opening it
+  fades out; fully in, it's gone). Nothing else gates it: not `v(8158)`, not the human's view. 815 sets `+0` at its
+  start and clears it when the story ends (rules/campaign/elem.md, 815).
+- `ZS` (static, exe 0xF1B8D0, from 0) is the clock; after the draw `ZS += 1 + rand() % 3` (the CRT `rand`, so every
+  drawn frame also advances the sim's RNG in the exe; the client keeps its own clock).
+- Three vertices, the corners `StoryAdat+0x08..+0x10` (x) and `+0x14..+0x1c` (y) wobbling (f64 math, stored f32):
+
+  | k | x | y | uv | alpha |
+  |---|---|---|---|---|
+  | 0 | `X₀ + 2.0·sin(ZS/9/5)` | `Y₀ + 3.0·cos(ZS/9/5 + 129)` | (0, 0) | `trunc(198 − 25·sin(ZS·0.125 + 4)) − 25` |
+  | 1 | `X₁ + 2.2·sin(ZS/7/5 + 0.4)` | `Y₁ + 3.4·cos(ZS/7/5 + 0.1)` | (0, 1) | `trunc(198 − 25·sin(ZS/9 + 8)) − 25` |
+  | 2 | `X₂ + 1.2·sin(ZS·0.125/5 + 50)` | `Y₂ + 2.4·cos(ZS·0.125/5 + 0.3)` | (1, 1) | `trunc(198 − 25·sin(ZS/10)) − 25` |
+
+  The world point is `(0, x, y)`, the planets' plane, through the starmap camera like the planets (§2.2).
+- Colour: `i = trunc((256 − 256·spacewarelfade)·155/256)` (f32; 154 at the starmap's `spacewarelfade` 0.001). With
+  `StoryAdat+4` = 0: `(0, i, i)` (cyan); else `(0, 0, i)` (blue). `+4` starts as `CampaignType == 3` and becomes 1
+  when one of the human's fleets has vanished in the zone.
+- `polygons3d(v, 3, 1)` (exe 0x535800, ELF 0x5f1970): mode 1 sets every vertex's alpha byte to 0xff and blends
+  `GL_ONE, GL_ONE` (additive), depth tested, depth not written, no fog. So the alpha column above never shows: the
+  zone is the texture × the colour added to the frame, its corners slowly drifting.
+
+Client: `starmap.rs` (`Snapshot::forbidden_zone`), a textured triangle (quad kind 25, uv per corner) added in gamma
+space before the planets; `ZS` = 2 per UI tick (the mean of `1 + rand() % 3`), the battle's `starmaperosseg` `e`
+standing for `1 − spacewarelfade`. The uv is interpolated in screen space (GL's is perspective-correct; the map's
+tilt makes the difference a fraction of a texel).
+
 ## 7. Colours
 `DDColor` (exe 0x8F8710, ELF 0x1166cd0): 43 × `0x00BBGGRR` (red in the low byte: GL vertex colours). Empire `e`'s
 colour is `DDColor[e + 15]` (names, minimap, fleets' name text); unowned planets on the minimap use `DDColor[12]`.

@@ -42,13 +42,18 @@ fn vs(@builtin(vertex_index) vi: u32, i: I) -> VO {
     let d = q * i.extent;
     var p = i.center + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
     // A triangle: its corners are `center`, `extent` and `param`; the second half of the quad collapses.
-    if i.kind == 6u {
+    if i.kind == 6u || i.kind == 25u {
         var tri = array<vec2<f32>, 6>(i.center, i.extent, i.param, i.center, i.center, i.center);
         p = tri[vi];
     }
     var o: VO;
     o.pos = vec4(p.x / u.screen.x * 2.0 - 1.0, 1.0 - p.y / u.screen.y * 2.0, 0.0, 1.0);
     o.q = q;
+    // A textured triangle: its corners take the uv (0, 0), (0, 1), (1, 1) of `uv`'s rect, as the sprite reads `q`.
+    if i.kind == 25u {
+        var tq = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(-1.0, -1.0), vec2(-1.0, -1.0));
+        o.q = tq[vi];
+    }
     o.kind = i.kind;
     o.param = i.param;
     o.uv = i.uv;
@@ -212,8 +217,8 @@ fn fbm2(p: vec2<f32>) -> f32 {
 fn shade(v: VO, d: bool) -> vec4<f32> {
     let q = v.q;
     switch v.kind {
-        // Textured sprite.
-        case 0u: {
+        // Textured sprite; a textured triangle (kind 25) reads its corners' uv the same way.
+        case 0u, 25u: {
             let t = v.uv.xy + (q * 0.5 + 0.5) * v.uv.zw;
             return sample2d(t, d) * v.color;
         }
@@ -407,6 +412,8 @@ pub mod kind {
     pub const CLOUD: u32 = 23;
     /// A glyph from the HD pack's distance-field font (ADR 0089 §5): [`GLYPH`]'s quad and uv on the field.
     pub const GLYPH_SDF: u32 = 24;
+    /// A textured triangle: [`TRI`]'s corners with the uv (0, 0), (0, 1), (1, 1) of the instance's rect.
+    pub const TEX_TRI: u32 = 25;
 }
 
 /// One quad, in physical pixels (origin top left).
@@ -446,6 +453,10 @@ impl Instance {
     /// A solid triangle with the corners `a`, `b`, `c` (kind [`kind::TRI`]).
     pub fn tri(a: [f32; 2], b: [f32; 2], c: [f32; 2], color: [f32; 4]) -> Self {
         Self { param: c, ..Self::new(kind::TRI, a, b, color) }
+    }
+    /// A textured triangle (`polygons3d`'s, screen space): the corners take the uv (0, 0), (0, 1), (1, 1).
+    pub fn tex_tri(a: [f32; 2], b: [f32; 2], c: [f32; 2], color: [f32; 4]) -> Self {
+        Self { param: c, ..Self::new(kind::TEX_TRI, a, b, color) }
     }
     /// A line from `a` to `b`, `width` pixels wide.
     pub fn line(a: [f32; 2], b: [f32; 2], width: f32, color: [f32; 4]) -> Self {

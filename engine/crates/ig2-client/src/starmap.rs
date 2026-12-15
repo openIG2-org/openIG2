@@ -65,6 +65,8 @@ pub struct Assets {
     /// `radar.bmp`: the radar ranges' dots; the discs' colours, `rrange.bmp` (planets) and `rrange2.bmp` (fleets).
     radar_dot: Option<TexId>,
     radar_fill: [[f32; 3]; 2],
+    /// `bermuda.bmp`: story 815's forbidden zone (spec §6.7).
+    bermuda: Option<TexId>,
     /// `gomb.xvb`: the sky sphere around the galaxy (spec §6.5), baked into world space, per texture.
     sky: Vec<(Vec<crate::render3d::MeshVertex>, TexId)>,
     /// The planet and cloud meshes (spec §3.3).
@@ -92,6 +94,7 @@ impl Assets {
         let stars = std::array::from_fn(|i| tex(&format!("dataraw/textures/starmap/n{}_bmp.pvr", i + 1)));
         let clouds = [tex("dataraw/textures/starmap/felho3_bmp.pvr"), tex("dataraw/textures/starmap/felho2_bmp.pvr")];
         let radar_dot = tex("dataraw/textures/starmap/radar_bmp.pvr");
+        let bermuda = tex("dataraw/textures/starmap/bermuda_bmp.pvr");
         let sky = sky_sphere(r, install);
         // The disc textures are one colour (rrange2 with faint stripes): their mean.
         let mean = |path: &str, or: [f32; 3]| {
@@ -124,7 +127,7 @@ impl Assets {
             eprintln!("ig2-client: no palette from ig2.exe ({e}); drawing everything grey");
             vec![[0.6; 3]; DD_COLORS]
         });
-        Self { white, select, planets, stars, star_tint, clouds, radar_dot, radar_fill, sky, planet_meshes, fleets, small_fleets, palette }
+        Self { white, select, planets, stars, star_tint, clouds, radar_dot, radar_fill, bermuda, sky, planet_meshes, fleets, small_fleets, palette }
     }
 
     /// ADR 0036: the colour-blind option changed.
@@ -924,6 +927,23 @@ fn background_from(seed: u32) -> Vec<Particle> {
 /// A mod's further layers (ADR 0088 §12, spec §6.6): the generator from `srand(2)`, `srand(3)`, …: `stars − 1` sets
 /// of far stars, the shell of layer `k` pushed out `1 + 0.4k` times, then `clouds − 1` blocks of `Clouds1` and
 /// `Clouds2` (from where the second part starts).
+/// `BermudaKirak` (exe 0x5923c0, spec §6.7): the zone's corners at the clock `zs`, each drifting on its own sin/cos
+/// (f64, stored f32).
+fn forbidden_zone_corners(c: [[f32; 2]; 3], zs: f64) -> [[f32; 2]; 3] {
+    let at = |k: usize, dx: f64, dy: f64| [(dx + c[k][0] as f64) as f32, (dy + c[k][1] as f64) as f32];
+    let (a, b, d) = (zs / 9.0 / 5.0, zs / 7.0 / 5.0, zs * 0.125 / 5.0);
+    [
+        at(0, a.sin() * 2.0, (a + 129.0).cos() * 3.0),
+        at(1, (b + 0.4).sin() * 2.2, (b + 0.1).cos() * 3.4),
+        at(2, (d + 50.0).sin() * 1.2, (d + 0.3).cos() * 2.4),
+    ]
+}
+
+/// `BermudaKirak`'s colour byte: `trunc((256 − 256·spacewarelfade)·155/256)` in f32.
+fn forbidden_zone_intensity(fade: f32) -> i32 {
+    ((256.0 - fade * 256.0) * 155.0 * 0.00390625) as i32
+}
+
 fn layers(stars: usize, clouds: usize) -> (Vec<Particle>, usize) {
     let seeds: Vec<Vec<Particle>> = (1..stars.max(clouds)).map(|k| background_from(1 + k as u32)).collect();
     let mut out = Vec::new();
@@ -1098,6 +1118,19 @@ impl View {
                     continue;
                 }
                 f.push(a.white, Blend::GammaAdditive, Instance { param: [1.0 / size, 0.0], ..Instance::new(kind::HALO, c, [half; 2], [col[0] * e, col[1] * e, col[2] * e, 1.0]) });
+            }
+        }
+        // Story 815's forbidden zone (`BermudaKirak`, spec §6.7), a scene callback under the planets: `bermuda.bmp` ×
+        // (0, i, i) or (0, 0, i) added (`polygons3d` mode 1: alpha forced to 0xff, ONE/ONE), the corners wobbling.
+        if let Some((corners, entered)) = curr.forbidden_zone {
+            let fade = self.battle_fade.map_or(0.001, |e| (1.0 - e).max(0.001));
+            if fade < 1.0 {
+                let i = forbidden_zone_intensity(fade) as f32 / 255.0;
+                let col = if entered { [0.0, 0.0, i, 1.0] } else { [0.0, i, i, 1.0] };
+                let v = forbidden_zone_corners(corners, 2.0 * ui as f64);
+                if let (Some(p), Some(q), Some(r)) = (cam.to_screen(v[0]), cam.to_screen(v[1]), cam.to_screen(v[2])) {
+                    f.push(a.bermuda.unwrap_or(a.white), Blend::GammaAdditive, Instance::tex_tri(p, q, r, col));
+                }
             }
         }
         f.mark_late();
@@ -1507,6 +1540,19 @@ mod tests {
         assert_eq!(waypoint_light(60.0), 30);
         // The lit segment `(step − i) % 15 == 0` returns to segment 0 every 15 steps: half a second.
         assert_eq!(waypoint_light(30.0) % 15, 0);
+    }
+
+    #[test]
+    fn the_forbidden_zone_wobbles_and_dims_as_bermuda_kirak_does() {
+        // Hand-computed from exe 0x5923c0's constants (spec §6.7), f64 math stored f32.
+        let c = [[100.0, 50.0], [200.0, 60.0], [150.0, -80.0]];
+        assert_eq!(forbidden_zone_corners(c, 0.0), [[100.0, 47.056683], [200.85672, 63.383015], [149.68515, -77.70719]]);
+        let want = [[101.8186, 51.75263], [200.37256, 56.96892], [151.09875, -81.99213]];
+        let got = forbidden_zone_corners(c, 90.0);
+        assert!((0..3).all(|k| (0..2).all(|j| (got[k][j] - want[k][j]).abs() < 1e-5)), "{got:?}");
+        assert_eq!(forbidden_zone_intensity(0.001), 154);
+        assert_eq!(forbidden_zone_intensity(0.0), 155);
+        assert_eq!(forbidden_zone_intensity(0.5), 77);
     }
 
     #[test]

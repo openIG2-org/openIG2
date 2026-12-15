@@ -157,6 +157,9 @@ pub struct Snapshot {
     /// `Show_Stars2d3d` (exe 0x5a5d5a): the wormholes 1..=`OsszHanyWormhole` with both ends revealed (`+8`, `+0x14`),
     /// all with `DEBUGX`: the ends and the tint (`+0x18..+0x1a`).
     pub wormholes: Vec<([f32; 2], [f32; 2], [u8; 3])>,
+    /// Story 815's forbidden zone (`BermudaKirak`, re/screens/starmap.md §6.7): while `StoryAdat+0` is set, the corners
+    /// (`+0x08..+0x10` x, `+0x14..+0x1c` y) and `+4` (a human's fleet vanished in it: blue instead of cyan).
+    pub forbidden_zone: Option<([[f32; 2]; 3], bool)>,
 }
 
 impl Snapshot {
@@ -242,7 +245,9 @@ impl Snapshot {
             .collect();
         let own_names_only = m.u8(va::MULTIPLAYER) != 0 && !all;
         let wormholes = map.wormholes.iter().skip(1).filter(|w| w.revealed_a && w.revealed_b || debug).map(|w| ([w.ax, w.ay], [w.bx, w.by], w.tint)).collect();
-        Self { tick: m.i32(va::IDO2), time: m.i32(va::IDO), human: en as u8, planets, fleets, orbit: 0.0, radar, radar_circles, waypoints, own_names_only, wormholes }
+        let f = |off: u32| f32::from_bits(m.i32(va::STORY_ADAT + off) as u32);
+        let forbidden_zone = (m.u8(va::STORY_ADAT) != 0).then(|| (std::array::from_fn(|k| [f(0x08 + 4 * k as u32), f(0x14 + 4 * k as u32)]), m.i32(va::STORY_ADAT + 4) != 0));
+        Self { tick: m.i32(va::IDO2), time: m.i32(va::IDO), human: en as u8, planets, fleets, orbit: 0.0, radar, radar_circles, waypoints, own_names_only, wormholes, forbidden_zone }
     }
 
     /// Ours (ADR 0063): the radar ranges with the fleets' circles where [`Snapshot::fleets_at`] draws the fleets, so a

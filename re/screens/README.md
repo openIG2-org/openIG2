@@ -98,7 +98,7 @@ called in order after the 3D pass); `FRISSIT_<Screen>2` / `Frissit2_<Screen>` ar
 - **Starmap**: planet short/long info (`StarmapRovidInfoKiir`, `StarmapHosszuInfoKiir`), fleet info
   (`StarmapLoadInfoFlottak`), vehicles info (`StarmapTanksInfo*`), production (`ProductGFX`,
   `StarmapProductPlanetChange`), minimap, top/side view (`StarmapSetTopView/SideView`), zoom (`StarmapBeZoomol`/
-  `KiZoomol`), problem list (`StarmapProblemaRendez`), planet explosion (`StarmapBolygoFelrobban`).
+  `KiZoomol`), problem list (`StarmapProblemaRendez`), planet explosion (`StarmapBolygoFelrobban`), story 815's forbidden zone (`BermudaKirak` exe 0x5923c0, ELF 0x6da870).
 - **Messages**: inbox list, an opened message plays its video (`StartAnim` 0x5a1340 → `OpenBink` + `PlayMessagesHang`; next
   in chain `StartAnim_EndOfMessage`, `VegeAzElsoAnimnak`) and shows dialogue choices.
 - **Game end**: `MEGHALAS` (defeat, `misc/end_gameover.bik`), `MEGNYERES` (victory, `misc/end_victory.bik`,
