@@ -174,14 +174,15 @@ impl App {
         let mut reqs = std::mem::take(&mut self.world.videos);
         // Ours (ADR 0095): the restored cut-scenes only with their option.
         let restored = self.settings.int(crate::display::RESTORED_CUT_SCENES) == Some(1);
-        reqs.retain(|r| restored || !matches!(r, crate::video::Request::Restored(_)));
+        let ct = self.world.game.state.mem.i32(ig2_sim::save::va::CAMPAIGN_TYPE);
+        reqs.retain(|r| (restored || !matches!(r, crate::video::Request::Restored(_))) && r.plays_in(ct));
         // A headless script run has no screen to play them on.
         if reqs.is_empty() || self.headless.is_some() {
             return;
         }
         let anims = self.anim_names.get_or_insert_with(|| crate::video::anim_names(&self.install));
         let race = human_race(&self.world.game) as usize;
-        let campaign = self.world.game.state.mem.i32(ig2_sim::save::va::CAMPAIGN_TYPE) > 0;
+        let campaign = ct > 0;
         let names: Vec<String> = reqs.iter().flat_map(|r| r.names(anims, &self.tables.videos, race, campaign)).collect();
         if reqs.iter().any(crate::video::Request::ends_game) {
             self.record_match();

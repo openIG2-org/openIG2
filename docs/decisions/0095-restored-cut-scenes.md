@@ -13,8 +13,8 @@ notice them in the game folder and expect them to play. The classic client plays
 ## Decision
 1. **An opt-in Remake row** "Restored cut-scenes" (`RestoredCutScenes`, Game tab, off by default): with it on, each
    clip plays before the story moment its `s_anims.txt` key and comment name (the key is a message id; "uzenet
-   elott" = before the message), and `wormhole.mp4` when a story opens its wormhole. The table is in
-   `re/screens/video.md` §5.5.
+   elott" = before the message), and `wormhole.mp4` when a story opens its wormhole, in the Solarian campaign
+   only (the clip shows a Solarian ship). The table is in `re/screens/video.md` §5.5.
 2. **Client side only**: the client reads the moments from the sim's story events (`StoryEvent::NewMessage`,
    `StoryEvent::Wormhole`); the sim, its state, its random draws, saves, replays and multiplayer lockstep are
    unchanged. The world queues them as `Request::Restored` beside the exe's videos and the window drops them while
@@ -23,10 +23,14 @@ notice them in the game folder and expect them to play. The classic client plays
    (message 8150) before 8151 and 8152, the two "fleet vanished" messages of story 815; `landing.mp4` (message 8110,
    "Food cargo delivered") before 8112, the one-time "continue shipping" message of the monthly deliveries (story
    850), not before every monthly delivery.
+4. **`arriving.mp4` before the Kra'Hen campaign's Cha'Karg invasion** (story 832, message 8320): the clip shows
+   the Cha'Karg fleet the Solarian storyline 560 introduces, and the Kra'Hen storyline 710's invasion has no clip.
 
 ## Rejected
-- **`arriving.mp4` in the other storylines**: its unused keys belong to stories 569 and 643, which the script
-  doesn't have, and the ship it shows (story 809) appears only in storyline 560, where it already plays.
+- **`arriving.mp4` at its unused keys**: 5690, 6431 and 6432 belong to stories 569 and 643, which the script
+  doesn't have.
+- **`wormhole.mp4` outside the Solarian campaign**: it shows a Solarian ship.
 - **`landing.mp4` at key 1674**: message 1674 belongs to a story the script doesn't have.
-- **`tutorial.mp4` and the message loop clips**: no story moment for them.
+- **`tutorial.mp4` and the message loop clips**: no story moment for them; `tutorial.mp4` is a recorded
+  touch-screen walkthrough, not a destroyer capturing a trader (story 913 only offers a destroyer on the market).
 - **Playing them by default**: classic stays the exe (`CONTRIBUTING.md` → Deviations).

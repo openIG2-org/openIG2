@@ -93,25 +93,38 @@ impl Request {
     pub fn with_restored(e: &ig2_sim::game::GameEvent) -> Option<Self> {
         Self::of(e).or_else(|| restored(e).map(|r| Self::Restored(Box::new(r))))
     }
+
+    /// Whether the request plays in campaign `ct` (`CampaignType`, 0 = none): `wormhole.mp4` shows a Solarian
+    /// ship, so only in campaign 1 (re/screens/video.md §5.5); everything else everywhere.
+    pub fn plays_in(&self, ct: i32) -> bool {
+        match self {
+            Self::Restored(r) if **r == Self::File(WORMHOLE.into()) => ct == 1,
+            _ => true,
+        }
+    }
 }
 
 /// Ours (ADR 0095, re/screens/video.md §5.5): the clips `s_anims.txt` names but no code plays, before the story
-/// moment each belongs to (its key is the message id, or the nearest message of the same story), and
-/// `wormhole.mp4` when a story opens its wormhole.
+/// moment each belongs to (its key is the message id, or the nearest message of the same story), `arriving.mp4`
+/// before the Cha'Karg take their planets (story 832, message 8320), and `wormhole.mp4` when a story opens its
+/// wormhole ([`Request::plays_in`]: the Solarian campaign only).
 pub fn restored(e: &ig2_sim::game::GameEvent) -> Option<Request> {
     use ig2_sim::game::GameEvent;
     use ig2_sim::story::StoryEvent;
     match e {
-        GameEvent::Story(StoryEvent::Wormhole { .. }) => Some(Request::File("wormhole.bik".into())),
+        GameEvent::Story(StoryEvent::Wormhole { .. }) => Some(Request::File(WORMHOLE.into())),
         GameEvent::Story(StoryEvent::NewMessage { id, .. }) => Some(Request::Anim(match id {
             8112 => 8110,
             8151 | 8152 => 8150,
+            8320 => 5690,
             8599 | 8621 => *id,
             _ => return None,
         })),
         _ => None,
     }
 }
+
+const WORMHOLE: &str = "wormhole.bik";
 
 /// `CampaignGameStart` exe 0x4f5e90's intro by the human's empire `EN` 1/3/5 (0x4f6008/1f/36), played through
 /// `st_ShowAnim` (push it as [`Request::File`] onto `World::videos`).
@@ -303,13 +316,24 @@ mod tests {
             (msg(8152), "disappear"),
             (msg(8599), "vonosugar"),
             (msg(8621), "atvez40"),
+            (msg(8320), "arriving"),
         ];
         for (e, _) in &cases {
             assert_eq!(Request::of(e), None, "classic plays nothing at {e:?}");
             assert!(matches!(Request::with_restored(e), Some(Request::Restored(_))), "{e:?}");
         }
-        for id in [8110, 8150, 8620, 5691] {
+        for id in [8110, 8150, 8620, 5691, 8321] {
             assert_eq!(Request::with_restored(&msg(id)), None, "message {id}");
+        }
+        // The wormhole clip shows a Solarian ship: the Solarian campaign only (stories 902 and 239 never start in
+        // a normal game; 239 sits disabled in the Kra'Hen campaign's random stories).
+        let worm = Request::with_restored(&cases[0].0).unwrap();
+        assert!(worm.plays_in(1));
+        for ct in [0, 2, 3] {
+            assert!(!worm.plays_in(ct), "campaign {ct}");
+        }
+        for (e, _) in &cases[1..] {
+            assert!((0..=3).all(|ct| Request::with_restored(e).unwrap().plays_in(ct)), "{e:?}");
         }
         let Some(Ok(install)) = ig2_formats::Install::from_env(ig2_formats::text::Lang::En) else { return };
         let rules = ig2_rules::Rules::from_install(&install).unwrap();

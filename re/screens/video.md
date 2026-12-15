@@ -196,14 +196,23 @@ from the sim's story events only (no sim state, no draw; the window drops them w
 
 | clip (key) | before | story |
 |---|---|---|
-| `wormhole.mp4` (by name) | the story wormhole opens (`StoryEvent::Wormhole`: Special 0x11, `AddWormhole`) | 902, 239 (`campaign.md`, `campaign/brnd.md`) |
+| `wormhole.mp4` (by name) | the story wormhole opens (`StoryEvent::Wormhole`: Special 0x11, `AddWormhole`), campaign 1 only | 902, 239 (`campaign.md`, `campaign/brnd.md`) |
 | `landing.mp4` (8110) | message 8112 "Possibility to continue shipping" (the 12th monthly food delivery; message 8110 itself is never sent) | 850 (`campaign/elem.md`) |
 | `disappear.mp4` (8150) | messages 8151 and 8152 (a fleet of the human's vanished in the triangle; 8150 is never sent) | 815 |
 | `vonosugar.mp4` (8599) | message 8599 | 710, 720 (`campaign/line.md`) |
 | `atvez40.mp4` (8621) | message 8621 | 862 |
+| `arriving.mp4` (5690) | message 8320 (empire 13, the Cha'Karg, takes planets 8320..=8322) | 832 (`campaign/elem.md`; storyline 710, campaign 3) |
 
-`arriving.mp4` gets no new moment (no other story brings story 809's ship) and `tutorial.mp4` and the message loop
-clips stay out (no story moment). Port: `video::restored` + `Request::Restored`; test `restored_cut_scenes`.
+`wormhole.mp4` shows a single grey Solarian ship in the vortex, so it plays only with `CampaignType` 1
+(`Request::plays_in`). Neither story starts in a normal game: no script, table, scenario or the console without its
+debug switch starts 902, and 239 is `−239` (disabled; the draw takes `entry > 0`, exe `Story_Check` 0x5c5c0c..0x5c5ce6,
+nothing else writes `RndStoryk`) in `RndStoryk` row 4, which only campaign 3 draws (`RndStoryValasztas[3]` = rows 0,
+4). `arriving.mp4` shows the Cha'Karg fleet arriving at a planet (the exe plays it in storyline 560, which brings
+story 809, the Cha'Karg terraformer); the Kra'Hen campaign's Cha'Karg invasion (story 832, started by storyline 710)
+has no clip, so it plays there before message 8320. Story 858's clips (8581 `tank1`, 8583 `kristaly_karos`, 8582
+`brutalattackplan`, the pact against the Kra'Hen) are the exe's and play in campaign 1 only, as in the exe.
+`tutorial.mp4` is a recorded touch-screen walkthrough of the starmap and colony screens, not a cut-scene, and the
+message loop clips stay out (no story moment). Port: `video::restored` + `Request::Restored`; test `restored_cut_scenes`.
 
 ## 6. Client status
 
