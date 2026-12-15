@@ -388,6 +388,17 @@ impl Mesh {
 
     /// A `vector/spacewar/` model at a fractional `SetFrame` value: the two frames around it blended (8.8 fixed point,
     /// as `kirak` 0x60e160 lerps the vertex frames).
+    /// A projectile form's model as `Lovedekload` keeps it: the whole model when the form is animated (`+0x24` ≠ 0),
+    /// else its single box alone ([`crate::scene::Model::first_sub_box`]).
+    fn load_form(r: &mut crate::render::Renderer, install: &ig2_formats::Install, name: &str, animated: bool) -> Option<Self> {
+        let mut m = crate::scene::Model::load(install, "vector/spacewar/", name, "textures/spacewar/").map_err(|e| eprintln!("ig2-client: {e}")).ok()?;
+        if !animated {
+            m.first_sub_box();
+        }
+        let parts = m.parts.into_iter().filter_map(|p| Some((p.verts, r.file_texture(install, p.texture.as_deref()?).ok()?))).collect();
+        Some(Self { origin: m.origin, parts })
+    }
+
     fn load_lerp(r: &mut crate::render::Renderer, install: &ig2_formats::Install, name: &str, frame: f32) -> Option<Self> {
         let at = |f| crate::scene::Model::load_at(install, "vector/spacewar/", name, "textures/spacewar/", Some(f)).ok();
         // `load_at` clamps a frame past the last one, so the key count only needs to be large here.
@@ -1223,18 +1234,16 @@ impl<'a> Scene<'a> {
         x.quads(Sprite::Smoke, axes, world, 1.0 / SCENE_SCALE, [0.0, 0.0, 0.2, 0.2], &mut v);
         // Dark smoke would vanish against space: a faint dust lit by the blasts, added.
         put(&mut v, smoke.unwrap_or(self.assets.white), false);
-        // The projectiles' halos: 3× the shot's size, half its colour.
+        // The projectiles' halos (none on missiles): 3× the shot's size, half its colour.
         let forms = &fx.tables.forms;
         for (fi, pool) in b.pools.iter().enumerate() {
             let Some(form) = forms.get(fi) else { continue };
             for s in pool.shots.iter().filter(|s| s.shooter.is_some()) {
                 let (word, size) = crate::spacewar_fx::shot_look(s, weapons, forms, form.size, b.tick);
-                if size <= 0.0 {
-                    continue;
-                }
+                let Some(h) = crate::spacewar_fx::halo_size(form, size) else { continue };
                 let c = crate::starmap::particle_color(word).map(|k| k * 0.5);
                 let w = self.world([s.pos.x, s.pos.y, s.pos.z]);
-                let h = (size * 3.0).max(4.0) / SCENE_SCALE;
+                let h = h / SCENE_SCALE;
                 let q = |sx: f32, sy: f32| crate::render3d::MeshVertex { pos: std::array::from_fn(|k| w[k] + (m[0][k] * sx + m[1][k] * sy) * h), normal: [0.0; 3], uv: [(sx + 1.0) / 2.0, (sy + 1.0) / 2.0], color: [c[0], c[1], c[2], 1.0], tangent: [0.0; 4] };
                 v.extend([q(-1.0, -1.0), q(1.0, -1.0), q(1.0, 1.0), q(-1.0, -1.0), q(1.0, 1.0), q(-1.0, 1.0)]);
             }
@@ -1654,7 +1663,7 @@ impl Gfx {
             let path = format!("dataraw/textures/spacewar/{}_bmp.pvr", crate::spacewar_fx::SET_TEXTURES[i]);
             r.file_texture(install, &path).map_err(|e| eprintln!("ig2-client: {e}")).ok()
         });
-        let forms = s.fx.map_or_else(Vec::new, |(fx, _)| fx.tables.forms.iter().map(|f| if f.name.is_empty() { None } else { Mesh::load(r, install, "vector/spacewar/", &f.name, "textures/spacewar/") }).collect());
+        let forms = s.fx.map_or_else(Vec::new, |(fx, _)| fx.tables.forms.iter().map(|f| if f.name.is_empty() { None } else { Mesh::load_form(r, install, &f.name, f.period != 0.0) }).collect());
         let szar = r.file_texture(install, "dataraw/textures/spacewar/szar_bmp.pvr").map_err(|e| eprintln!("ig2-client: {e}")).ok();
         Self { models: Models::load(r, install, s), panel: Panel::load(r, install), console, stars: star_field(), fx_textures, forms, szar, fx: FxGfx::load(r, install), point: r.file_texture(install, "star.pvr").map_err(|e| eprintln!("ig2-client: {e}")).ok(), cursor: crate::assets::Image::load(install, "dataraw/screen/mouse_bmp.pvr").map_err(|e| eprintln!("ig2-client: {e}")).ok().map(|t| (r.add_texture(&t), [t.width as f32, t.height as f32])), column_target: None, info_target: None, column_tex: None, info_tex: None }
     }

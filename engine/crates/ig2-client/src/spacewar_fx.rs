@@ -1010,9 +1010,30 @@ pub fn shot_look(s: &ig2_sim::spacebattle::Shot, weapons: &[WeaponRules], forms:
     (word, form_size)
 }
 
+/// The enhanced projectile halo's half-size in battle units (ADR 0057, amendment 2026-12-15): 3× the shot's size, at
+/// least 4; none for the missiles (the `raketa.xvb` forms: torpedoes, rockets, bombs), which the exe draws as thin
+/// streaks with their exhaust puffs, so a halo made them read as balls several times their size.
+pub fn halo_size(form: &Form, size: f32) -> Option<f32> {
+    (size > 0.0 && !form.name.eq_ignore_ascii_case("raketa.xvb")).then(|| (size * 3.0).max(4.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The enhanced halo (ADR 0057): the torpedoes (weapons 13..15 → forms 13..15, `raketa.xvb` size 1.5 in the exe's
+    /// `fegyveralakok`) get none, as in the exe's close-ups (torpedo capture, info view t1200–t1300: thin streaks); a
+    /// laser (form 0 `lov1.xvb` 2.0) and the gun's `torpedo.xvb` (form 7, 5.8) keep theirs; a hidden shot has none.
+    #[test]
+    fn missiles_have_no_enhanced_halo() {
+        let form = |name: &str, size| Form { name: name.into(), size, ..Default::default() };
+        assert_eq!(halo_size(&form("raketa.xvb", 1.5), 1.5), None);
+        assert_eq!(halo_size(&form("RAKETA.XVB", 1.5), 1.5), None);
+        assert_eq!(halo_size(&form("lov1.xvb", 2.0), 2.0), Some(6.0));
+        assert_eq!(halo_size(&form("lov1.xvb", 0.5), 0.5), Some(4.0));
+        assert_eq!(halo_size(&form("torpedo.xvb", 5.8), 5.8), Some(5.8 * 3.0));
+        assert_eq!(halo_size(&form("lov1.xvb", 2.0), 0.0), None);
+    }
 
     /// The shield capture (`run_spwc.py --planets --shield --records`, `shield3`, 2026-10-25): `fenyekszamolasa`'s
     /// opacity byte per ring draw and the ring records. At grab t3000 (tick 510) the first ring (start 494) hands 66,
@@ -1124,3 +1145,4 @@ mod tests {
         assert_eq!(ticks, 10);
     }
 }
+

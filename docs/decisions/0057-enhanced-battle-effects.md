@@ -50,3 +50,7 @@ install's own textures or from pictures the client draws itself.
 The ground war's blast radius is the flash size ×2 (it was ×4) and its enhanced light (glows, rings, sparks,
 embers; not the smoke) is drawn at a gain of 0.6, so the units on the ground stay readable beside a blast (player
 report). Hits (×1.5) and the space battle are unchanged.
+
+## Amendment (2026-12-15)
+The projectile halo (3× the shot size, at least 4 units) is no longer drawn on `raketa.xvb` forms (torpedoes,
+rockets, bombs): next to the missile's true size it read as a glowing ball several times larger.

@@ -256,7 +256,7 @@ field (step 19).
     `SetParticle(form+0x38, form+0x40, 1)`, `nemkellboxszamolas = 1; LoadBox(form.name)` -> form+0x30,
     `SetObjShade(false)`, `PropertiesOff(form+0x1c)`, `PropertiesOn(form+0x18 | 0x10000)`,
     `SetObjTransparency(form+0x20 / 255.0)`, `SetFrame(0)`; particle texture source form+0x50 = the xvb when
-    form+0x24 != 0 or the xvb has more than one sub-box, else the first sub-box's xvb. Shots are billboard particles.
+    form+0x24 != 0 or the xvb has more than one box, else the first sub-box's xvb. Shots are billboard particles.
 14. `SetParticle`: `Starmap_gombmesh2` <- the global star field `particles` (1 array); +0x20d4 <- +0x1528 (5 effect
     arrays); +0x2144/214c/2154/215c <- +0x1740/1788/17d0/1818 (1 array each). `SetRenderOther(+0x20d4,
     lovedekekkirak, 0)` (ELF 0x6823c0, exe LAB_00578d20; NOT decompiled: callees RotateAndTransformPoint, line3 x3,
@@ -330,6 +330,9 @@ Static values in the ELF: forms 0..4 `lov1..lov5.xvb` size 2/2.2/2.5/2.8/3, pool
 `ion01.xvb` size 3 pool 20 kind 4; 6 and 9 `mezon.xvb` size 0.5 anim 30/1.2 kinds 5 and 3; 7 `torpedo.xvb` size 5.8 pool 20; 8
 `torpedo.xvb` size 0.1 pool 5 kind 6; 10 `antimat.xvb` kind 7; 11 `paral.xvb` alpha 200 on 0; 12 `manipul.xvb` alpha 200 on 0x60;
 13..16 and 18..20 `raketa.xvb` size 1.5 pool 20 (kind 1; forms 18, 19 kind 0); 21 `lov1.xvb` size 0.5 kind 8; 30 `lov1.xvb`.
+Weapon → form (the exe's weapon table): 0..7 → 0..7, 8 → 9, 9 → 11, 10 → 12, 11 → 8, 12 → 21, 13..15 → 13..15, 16 → 9,
+17..19 → 17..19, 20 → 6, 21 → 5, 22 → 7, 23 → 9, 24..29 → 20, 30..35 → 30, 36..39 → 20. So the torpedoes (weapons 13..15,
+techs 0x41..0x43) and the rockets and bombs fly as `raketa.xvb`; form 7 `torpedo.xvb` (size 5.8, spinning) is gun weapon 7 (tech 0x18) and planet gun 22.
 `SpaceWarLovedekKirajzol` (0x69ebc0) fills the 0x4c-byte particle of each shot: pos +0..8 = shot pos * scale; +0xc colour word
 `alpha<<24 | 0xffffff`, alpha ramping from the form alpha to 255 over the last part of the life; +0x10 base size; +0x14 current
 size = form size * scale (pulsing for weapon 0xb); +0x18..+0x24 direction; +0x2c frame counter stepping +0x28, wrapping at +0x24;
@@ -934,7 +937,14 @@ Every battle set has the blend selector 100.0 (`+0x20`): ONE/ONE, depth test, no
   with a size: `k·size <= 2` px → one GL point; else (a frustum test of radius size) `Kocka` of the form's model with the matrix
   `CreateMatrix2(dir, roll)·cmatrix`, every element × size, at v, transparency T/256. `CreateMatrix2(d, a)` (ELF 0x4534e0):
   `t = normalise(d × (sin a, cos a, 0))`, `u = normalise(d × t)`, elements `[−d.x, −u.x, −t.x, −d.y, −u.y, −t.y, −d.z, −u.z,
-  −t.z]`. `Lovedekload` (exe 0x569ec0) takes the form's xvb, or its first sub-box when it has no animation and several boxes.
+  −t.z]`. `Lovedekload` (ELF 0x694a00 / exe 0x569ec0): when the form has no animation (`+0x24 == 0`) and its model has at
+  most one box (`*(box+0x24) <= 1`), the drawn head is the root's first sub-box (`*(*(box+0x28)+0x48)`), else the whole model.
+  `Kocka` then draws the sub-box with the particle record only (`CreateMatrix2(dir, roll)·cmatrix × size`): the child's own
+  matrix and place in the root are not applied. `raketa.xvb`'s single child `Pyramid04` is scaled 3.505 (mesh reach 1.0 ×
+  0.285 × 0.285), so the exe's missiles are 3.5× smaller than the posed model; `ion01.xvb`'s child is scaled 1.0698,
+  `lov1` and `torpedo` have identity children. Observed (Frida, `run_spwc.py --weapons 0x41,0x42,0x43 --records`, quick.scn,
+  info-view close-up, battle ticks 350-390): each torpedo is one 52-triangle `kirak` draw whose record matrix rows have
+  norm 1.500 (the form size), no child factor.
 
 #### 6.7.3 Sounds (no positional audio)
 `PlaySound(rec)` (ELF 0x671070): the volume `rec +0x110` (a write sticks) × `GlobalSoundVolume`; three voices per record.
@@ -1397,6 +1407,8 @@ The info model (§5.2) is cut to the small info box `[5, 423, 167, 475]` by defa
   `SpwC::main`, `SpaceWarMouse`, the keys, `infoszamol`, the formation pick, `SpaceWar_Autoscroll`.
 - `spacewar_fx.rs`: effect sets and spawners, projectiles, trails, explosions, debris, shield rings (shared light),
   lightning, the battle's sounds and loops.
+- Projectile forms (§6.7.2): `Mesh::load_form` (`spacewar_screen.rs`) draws a single-box form's first sub-box alone
+  (`scene::Model::first_sub_box`), so missiles have the exe's size; test `a_single_box_form_draws_its_box_alone`.
 - `spacewar_live.rs`: `Live`: entry from the starmap camera, opening and closing zoom, leaving for Options or another
   screen with the battle parked, re-entry.
 - Sim side: `ig2-sim::spacebattle` (`game::realtime`, `SpBattles`); orders as `Command::SpaceOrder`, leaving a finished

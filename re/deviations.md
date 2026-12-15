@@ -7,12 +7,14 @@ original bug kept), **Enhanced** (an opt-in option proposed to the maintainers; 
 `docs/ENHANCEMENTS.md`). Rule: fix only what a player would notice; tiny pixel, timing or RNG differences are
 **Keep** unless they change gameplay. Only live rows are listed; closed rows (fixed, settled, not reachable, not
 reproduced) live in git history (`git log -p re/deviations.md`). Row numbers are stable; a new row takes the next
-free number (549).
+free number (552).
 
 ## Open: player-visible
 
 | # | Area | What differs (ours vs exe) | Player-visible? | Spec |
 |---|---|---|---|---|
+| 550 | space battle, torpedoes and rockets | open: ours are brighter and whiter than the exe's dim orange-grey streaks (colour and brightness of the model draw) | yes | spacewar.md §6.7.2 |
+| 551 | space battle, fighters | open: at the default zoom fighters look smaller than the exe's dark triangles (ours use a calibrated model size 0.25, `spacewar_screen.rs` `fighters()`) | yes | spacewar.md §6.7.2 |
 
 ## Open: minor
 

@@ -34,6 +34,7 @@ Getting the game from "every part works" to "a player can install it and play it
 - New option "New colonies' auto-build" (Game tab): choose which auto-build mode every planet you take over starts with (colonised, conquered, won by diplomacy or in battle, or rebelled to you), instead of always Civilian; it works in multiplayer too (#136).
 - New option "Alliance victory" (Game tab, and a row in the multiplayer room): outside a campaign, you win when every other living empire is your ally, instead of having to fight your allies to end the game.
 - New option "Restored cut-scenes" (Game tab): five campaign videos that ship with the original game but never play (the wormhole opening, the vanishing fleet in the triangle, the food shipments, the captured Solarian ship, the defenders lured away) now play at their moments in the story. The wormhole opening plays only in the Solarian campaign (it shows a Solarian ship), and the Kra'Hen campaign's Cha'Karg invasion now opens with the Cha'Karg fleet clip.
+- Space battles: torpedoes, rockets and bombs fly at the original game's size (they were drawn about three and a half times too large), and Enhanced battle effects no longer wrap them in a glowing ball.
 - Hired mercenaries, the campaign's story fleets and the travelling merchant's special ship offers now bring their real designs (a heavy battleship is no longer a lone destroyer) (#116).
 
 ### Multiplayer

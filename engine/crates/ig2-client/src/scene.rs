@@ -276,6 +276,18 @@ impl Model {
         }
     }
 
+    /// `Lovedekload` (ELF 0x694a00, re/screens/spacewar.md §6.7.2): a projectile form without animation whose model
+    /// has a single box draws that box itself (the root's first sub-box), so the child's own matrix and place in the
+    /// root are dropped: its vertices as stored, which the particle's matrix then scales by the shot's size.
+    /// `raketa.xvb` (the torpedoes, rockets and bombs) has one child scaled 3.505: the exe's are that much smaller.
+    pub fn first_sub_box(&mut self) {
+        let [n] = self.nodes.as_slice() else { return };
+        let (Some(inv), at) = (inverse(&n.matrix), n.at) else { return };
+        for v in self.parts.iter_mut().flat_map(|p| p.verts.iter_mut()) {
+            v.pos = apply(&inv, [v.pos[0] - at[0], v.pos[1] - at[1], v.pos[2] - at[2]]);
+        }
+    }
+
     /// [`Model::load_at`] for each of `frames`, the file read and parsed once.
     pub fn load_poses(install: &Install, vector_dir: &str, name: &str, texture_dir: &str, frames: impl IntoIterator<Item = usize>) -> Result<Vec<Self>, String> {
         let stem = name.trim_end_matches(".xvb").trim_end_matches(".XVB");
@@ -943,6 +955,27 @@ mod tests {
     /// box and `Kocka`'s sizes are the exe's [obs: probes/lod.js, fx13g: matrix column lengths (0.04, 0.03351,
     /// 0.01588) at s 0.04, sizes 3119.55 and 12478.14 at z −0.5859]; under the starmap's `valtashatar` 1600 the
     /// cells draw `romb61` and the big preview `romb62`.
+    /// `Lovedekload`'s sub-box (IG2_INSTALL_DIR; skipped without it): the torpedoes' `raketa.xvb` is one child scaled
+    /// 3.505, which the exe never applies [obs: `run_spwc.py --records`, torpedo battle at battle ticks 350–390: each
+    /// torpedo is one 52-triangle `kirak` draw whose record is the rotation × 1.5, the form's size, rows of norm
+    /// 1.500]: the drawn model reaches 1.0 along its length, not 3.5. A child without a scale (`torpedo.xvb`) keeps
+    /// its size.
+    #[test]
+    fn a_single_box_form_draws_its_box_alone() {
+        let Some(inst) = Install::from_env(ig2_formats::text::Lang::En) else { return };
+        let inst = inst.expect("valid install");
+        let reach = |m: &Model| m.parts.iter().flat_map(|p| p.verts.iter()).fold([0.0f32; 3], |e, v| std::array::from_fn(|k| e[k].max(v.pos[k].abs())));
+        let mut raketa = Model::load(&inst, "vector/spacewar/", "raketa.xvb", "textures/spacewar/").unwrap();
+        assert!((reach(&raketa)[0] - 3.552).abs() < 0.01, "{:?}", reach(&raketa));
+        raketa.first_sub_box();
+        let e = reach(&raketa);
+        assert!((e[0] - 1.0).abs() < 1e-4 && (e[1] - 0.2853).abs() < 1e-3, "{e:?}");
+        let mut torpedo = Model::load(&inst, "vector/spacewar/", "torpedo.xvb", "textures/spacewar/").unwrap();
+        let before = reach(&torpedo);
+        torpedo.first_sub_box();
+        assert_eq!(reach(&torpedo), before);
+    }
+
     #[test]
     fn panel_hulls_step_down_their_lod_chain_like_kocka() {
         let Some(inst) = Install::from_env(ig2_formats::text::Lang::En) else { return };
