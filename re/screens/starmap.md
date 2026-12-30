@@ -614,7 +614,7 @@ Drawn in the original's order: the 3D pass with the control panel, then the 2D p
   documented effect on `KiirStr` (re/screens/messages.md §1). In a Hungarian game the client passes each text through
   `a2az` under the articles option (gameinfo.txt holds the 0x95 marker; ADR 0028). Port: `ui.rs` (`UiSnap::game_info`,
   `Ui::draw`), `chat.rs` (`Ring::draw`'s `top`).
-- `StarmapRovidInfoKiir` (exe 0x5afc50; `KiirStrAlap(text, x, y, 0x13, size, 0xc, colour)`):
+- `StarmapRovidInfoKiir` (exe 0x5afc50, the real entry 0x5afaa0; `KiirStrAlap(text, x, y, 0x13, size, 0xc, colour)`):
   - planet mode: the name at (50, 427) size 2 colour 0x22; when the planet is the human's, or it has a satellite
     there (`+0xc4 + EN`), or the human is race 7 and `+0xcb` is 0, or `DEBUGX`: `"\x03:"` (size 2) and
     `GetBolygoGazdagsag(p)` + `%` (size 1) at (8, 427)/(18, 428), `"\x01:"` and `FajBolygoViszony[race][surface]` + `%`
@@ -628,11 +628,13 @@ Drawn in the original's order: the 3D pass with the control panel, then the 2D p
     production line at (50, 466) colour 1: the head ship (or vehicle; alternating every 30 frames when both)
     `"%s - %d%%"` with `100 − left·100/time`, shortened to `"%s-%d%%"`, then `"%s%d%%"` beyond 19 bytes.
   - fleet mode: the name at (50, 427) size 2 colour 3 (6 for flag 0x400, 1 for 0x4000), the empire at (50, 439)
-    colour 0x21 (6, 1); for the human's: "Stay in space" (`GetString(2, 3, 3)`), or `MOVE`/`TARG` (3, 5/6) + `":%s"`
-    with "to space" (3, 4), the planet's or the fleet's name, at (50, 448); unless flags 0x4400
-    `"SH:%d FI:%d TA:%d/%d"` (3, 7..9: ships − fighters, fighters `+0x58`, vehicles `+0x5c`, capacity `+0x78`),
-    beyond 19 bytes `"S:… F:… T:…/…"` (3, 10..12), then without the capacity, at (50, 457); unless flag 0x400
-    `SPEED` (3, 13) + `": %d"` of `+0x38·100 + 0.5` at (50, 466).
+    colour 0x21 (6, 1); for the human's (or `DEBUGX`): "Stay in space" (`GetString(2, 3, 3)`), or `MOVE`/`TARG`
+    (3, 5/6) + `":%s"` with "to space" (3, 4), the planet's or the fleet's name, at (50, 448). The next two lines are
+    shown for the human's fleet or `DEBUGX` too, and for another empire's fleet when the human's radar level
+    (`GetENRadarKifejlesztve`, the same level as the Info screen's, re/screens/info.md §6.2) is ≥ 2 for the first and
+    ≥ 3 for the second: unless flags 0x4400 `"SH:%d FI:%d TA:%d/%d"` (3, 7..9: ships − fighters, fighters `+0x58`,
+    vehicles `+0x5c`, capacity `+0x78`), beyond 19 bytes `"S:… F:… T:…/…"` (3, 10..12), then without the capacity, at
+    (50, 457); unless flag 0x400 `SPEED` (3, 13) + `": %d"` of `+0x38·100 + 0.5` at (50, 466).
   - `BirodalomNev`, `Moral_Nev`, `Problemak_Nev` come from `StringReadAll` out of the **Hungarian** `txt17.txt`
     whatever the language [obs: "GODAN KIRALYSAG", "MOR: Jó" in an English run]: section 1 index 33 + e, section 4
     index 21 + p and 41 + k.
@@ -662,6 +664,8 @@ Drawn in the original's order: the 3D pass with the control panel, then the 2D p
     model: `StarmapGfx2D_3` draws a brush instead (`StarmapBrushok` 11 at (6, 430) for 0x4000, else 3 at (6, 429)),
     shown in the card's picture place. Test `starmap_modern::tests::info_card_picture`; `--snapshot --select-fleet N`
     selects the fleet without `--panel`.
+  - Port status, short info (`starmap_hud.rs` `InfoBox::new`): the fleet lines follow the radar thresholds above;
+    test `starmap_hud::tests::foreign_fleet_info_follows_the_radar_level`.
 
 ### 11.1 Reference captures
 `run_screen.py <install> quick-1.sav <out> --kep 2 --planet 71` (the tool sets `AktPlanetKell`, so `--planet` picks

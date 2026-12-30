@@ -129,9 +129,24 @@ fn fleet_designs(state: &SaveState, w: &ig2_sim::info::InfoWorld, f: usize, owne
     ids.into_iter().map(|(d, n)| (designs.and_then(|t| t.get(d as usize)).map(|r| cstr(&r[..0x14])).unwrap_or_default(), n)).collect()
 }
 
+/// `GetENRadarKifejlesztve` (re/rules/fleet-movement.md §6.2): the human's radar level: the best developed radar tech
+/// 0x21..=0x24, one more for empire 2, one more with the story's bonus (`StoryAdat+0x38`) outside MP.
+pub(crate) fn en_radar_level(state: &SaveState) -> i32 {
+    use ig2_sim::save::TECH_SIZE;
+    let m = &state.mem;
+    let en = m.i32(va::EN).clamp(0, 18) as usize;
+    let status = |k: usize| m.u8(va::TECHS + (k * TECH_SIZE) as u32 + 0x45 + en as u32);
+    let tech = (1..=4).rev().find(|&c| status(0x20 + c) == 5).unwrap_or(0) as i32;
+    let mut radar = if tech > 0 { tech + (en == 2) as i32 } else { 0 };
+    if m.u8(va::MULTIPLAYER) == 0 && m.i32(va::STORY_ADAT + 0x38) != 0 {
+        radar += 1;
+    }
+    radar
+}
+
 impl InfoData {
     pub fn read(state: &SaveState) -> Self {
-        use ig2_sim::save::{PLANET_SIZE, TECH_SIZE};
+        use ig2_sim::save::PLANET_SIZE;
         let m = &state.mem;
         let en = m.i32(va::EN).clamp(0, 18) as usize;
         let mut d = Self { debug: m.u8(va::DEBUGX) != 0, multiplayer: m.u8(va::MULTIPLAYER) != 0, tutorial: m.u8(va::TUTORIAL_ACTIVE) != 0 || m.u8(va::TUTORIAL_PAUSED) != 0, ..Self::default() };
@@ -199,14 +214,7 @@ impl InfoData {
                 designs: fleet_designs(state, &w, fi, f[0x15]),
             });
         }
-        // `GetENRadarKifejlesztve` (re/rules/fleet-movement.md §6.2): the best developed radar tech 0x21..=0x24, one
-        // more for empire 2, one more with the story's bonus (`StoryAdat+0x38`) outside MP.
-        let status = |k: usize| m.u8(va::TECHS + (k * TECH_SIZE) as u32 + 0x45 + en as u32);
-        let tech = (1..=4).rev().find(|&c| status(0x20 + c) == 5).unwrap_or(0) as i32;
-        d.radar = if tech > 0 { tech + (en == 2) as i32 } else { 0 };
-        if m.u8(va::MULTIPLAYER) == 0 && m.i32(va::STORY_ADAT + 0x38) != 0 {
-            d.radar += 1;
-        }
+        d.radar = en_radar_level(state);
         d.trade_last = m.i32(va::TRADE_LAST + 4 * en as u32);
         d.tax_last = m.i32(va::TAX_LAST + 4 * en as u32);
         let t = state.treasuries()[en];
