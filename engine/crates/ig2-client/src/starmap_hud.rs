@@ -456,6 +456,9 @@ impl InfoBox {
             put(cstr(&fl.name).to_vec(), 0.0, 3.0, 2, name_col);
             put(t.empire(fl.owner), 0.0, 15.0, 1, col);
             let mine = fl.owner == en || debug;
+            // `GetENRadarKifejlesztve`: from level 2 the ships and vehicles of another empire's fleet are shown, from
+            // level 3 its speed too (re/screens/info.md §6.2, re/screens/starmap.md §11).
+            let radar = crate::info_screen::en_radar_level(state);
             if mine {
                 if fl.order == 0 {
                     put(t.s(2, 3, 3), 0.0, 24.0, 1, col);
@@ -473,7 +476,7 @@ impl InfoBox {
                     put(cat(&[&head, b":", &target]), 0.0, 24.0, 1, col);
                 }
             }
-            if mine && fl.flags & 0x4400 == 0 {
+            if (mine || radar >= 2) && fl.flags & 0x4400 == 0 {
                 let (ships, fighters, ground, cap) = (totals.ships - totals.fighters, totals.fighters, totals.ground, totals.capacity);
                 // "SH:%d FI:%d TA:%d/%d", shortened to "S:… F:… T:…/…", then without the capacity.
                 let line = |a: u16, with_cap: bool| {
@@ -489,7 +492,7 @@ impl InfoBox {
                 }
                 put(s, 0.0, 33.0, 1, col);
             }
-            if mine && fl.flags & 0x400 == 0 {
+            if (mine || radar >= 3) && fl.flags & 0x400 == 0 {
                 put(cat(&[&t.s(2, 3, 13), format!(": {}", (fl.speed * 100.0 + 0.5) as i32).as_bytes()]), 0.0, 42.0, 1, col);
             }
         }
@@ -686,6 +689,84 @@ mod tests {
         assert_eq!(hud.step(7, counter(11.5)), 1);
         assert_eq!(hud.step(7, counter(13.0)), 2);
         assert_eq!((counter(1.45) / 30, counter(1.5) / 30), (0, 1));
+    }
+
+    /// A save with human empire 1 and one fleet 1 (owner `owner`, `flags`): radar tech `tech` (0 none, else the radar
+    /// tech 0x20 + tech developed), story radar bonus `story`, multiplayer `mp`.
+    fn fleet_state(owner: u8, flags: u16, tech: u8, story: bool, mp: bool) -> SaveState {
+        use ig2_sim::save::TECH_SIZE;
+        let mut state = SaveState::from_parts(Default::default(), Vec::new());
+        state.mem.set_i32(va::EN, 1);
+        state.mem.set_i32(va::FLEET_COUNT, 1);
+        if tech > 0 {
+            state.mem.set_u8(va::TECHS + (0x20 + tech as u32) * TECH_SIZE as u32 + 0x45 + 1, 5);
+        }
+        if story {
+            state.mem.set_i32(va::STORY_ADAT + 0x38, 1);
+        }
+        if mp {
+            state.mem.set_u8(va::MULTIPLAYER, 1);
+        }
+        let mut r = [0u8; 0x80];
+        r[..4].copy_from_slice(b"Flt1");
+        r[0x15] = owner;
+        r[0x38..0x3c].copy_from_slice(&1.25f32.to_le_bytes());
+        r[0x52..0x54].copy_from_slice(&flags.to_le_bytes());
+        r[0x54..0x58].copy_from_slice(&5i32.to_le_bytes());
+        r[0x58..0x5c].copy_from_slice(&1i32.to_le_bytes());
+        r[0x5c..0x60].copy_from_slice(&2i32.to_le_bytes());
+        r[0x78..0x7c].copy_from_slice(&9i32.to_le_bytes());
+        state.fleets = vec![[0u8; 0x80], r];
+        state
+    }
+
+    /// The y of each short-info line of the fleet selection in `state`.
+    fn fleet_line_ys(state: &SaveState) -> Vec<i32> {
+        let texts = crate::ui::UiTexts { strings: Default::default(), kinds: Vec::new(), lang: ig2_formats::text::Lang::En };
+        let t = InfoTexts { texts: &texts, txt17: &texts, empire_names: &[] };
+        let sel = crate::orders::Selection { mode: 2, planet: 0, fleet: 1 };
+        InfoBox::new(state, &ig2_rules::Rules::default(), &t, &sel, 0, 0).lines.iter().map(|l| l.2.round() as i32).collect()
+    }
+
+    /// `StarmapRovidInfoKiir` (exe 0x5afaa0, re/screens/starmap.md §11, info.md §6.2): another empire's fleet shows
+    /// its ships/vehicles line from radar level 2 and its speed line from level 3; the human's fleet and `DEBUGX`
+    /// always show both (and the order line only those two).
+    #[test]
+    fn foreign_fleet_info_follows_the_radar_level() {
+        const NAME: i32 = 427;
+        const EMPIRE: i32 = 439;
+        const ORDER: i32 = 448;
+        const COUNTS: i32 = 457;
+        const SPEED: i32 = 466;
+        let ys = |state: &SaveState| fleet_line_ys(state);
+        // Foreign fleet (owner 2), no radar: name and empire only.
+        assert_eq!(ys(&fleet_state(2, 0, 0, false, false)), vec![NAME, EMPIRE]);
+        assert_eq!(ys(&fleet_state(2, 0, 1, false, false)), vec![NAME, EMPIRE]);
+        // Radar level 2 (tech 2): the counts line. Level 3 (tech 3): the speed line too.
+        assert_eq!(ys(&fleet_state(2, 0, 2, false, false)), vec![NAME, EMPIRE, COUNTS]);
+        assert_eq!(ys(&fleet_state(2, 0, 3, false, false)), vec![NAME, EMPIRE, COUNTS, SPEED]);
+        // Empire 2 gets one level more: tech 1 is level 2; tech 2 with empire 2 is level 3.
+        let empire2 = |tech: u8| {
+            use ig2_sim::save::TECH_SIZE;
+            let mut s = fleet_state(3, 0, 0, false, false);
+            s.mem.set_i32(va::EN, 2);
+            s.mem.set_u8(va::TECHS + (0x20 + tech as u32) * TECH_SIZE as u32 + 0x45 + 2, 5);
+            s
+        };
+        assert_eq!(ys(&empire2(1)), vec![NAME, EMPIRE, COUNTS]);
+        assert_eq!(ys(&empire2(2)), vec![NAME, EMPIRE, COUNTS, SPEED]);
+        // The story bonus adds one level outside MP only.
+        assert_eq!(ys(&fleet_state(2, 0, 1, true, false)), vec![NAME, EMPIRE, COUNTS]);
+        assert_eq!(ys(&fleet_state(2, 0, 2, true, false)), vec![NAME, EMPIRE, COUNTS, SPEED]);
+        assert_eq!(ys(&fleet_state(2, 0, 1, true, true)), vec![NAME, EMPIRE]);
+        // Flags: 0x4000 hides the counts but not the speed; 0x400 hides both.
+        assert_eq!(ys(&fleet_state(2, 0x4000, 3, false, false)), vec![NAME, EMPIRE, SPEED]);
+        assert_eq!(ys(&fleet_state(2, 0x400, 3, false, false)), vec![NAME, EMPIRE]);
+        // The human's fleet shows the order and both lines without radar; so does a foreign fleet under DEBUGX.
+        assert_eq!(ys(&fleet_state(1, 0, 0, false, false)), vec![NAME, EMPIRE, ORDER, COUNTS, SPEED]);
+        let mut s = fleet_state(2, 0, 0, false, false);
+        s.mem.set_u8(va::DEBUGX, 1);
+        assert_eq!(ys(&s), vec![NAME, EMPIRE, ORDER, COUNTS, SPEED]);
     }
 
     #[test]
